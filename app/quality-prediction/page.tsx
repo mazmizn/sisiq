@@ -147,7 +147,9 @@ export default function MaterialQualityPredictionPage() {
           </h2>
           <p className="font-body text-xs text-light-on-surface-variant mt-1">
             Masukkan parameter material dan proses untuk memprediksi empat
-            indikator kualitas menggunakan SISIQ AI Random Forest.
+            indikator kualitas menggunakan SISIQ AI Hybrid Ensemble, yang
+            mengombinasikan Random Forest, Gradient Boosting, dan Extra Trees
+            untuk menghasilkan prediksi multi-target.
           </p>
         </header>
 

@@ -30,9 +30,9 @@ export default function AiOptimizationPage() {
   const [heatingRate, setHeatingRate] = useState(5);
   const [catalystPct, setCatalystPct] = useState(5);
 
-  const [pretreatment, setPretreatment] = useState("Demineralisasi HCl 1.0 M");
-
-  const [atmosphere, setAtmosphere] = useState("Gas Nitrogen (N2)");
+  const [pretreatment, setPretreatment] = useState("Acid");
+  const [purification, setPurification] = useState("Water");
+  const [atmosphere, setAtmosphere] = useState("Nitrogen");
 
   const [selectedObjectives, setSelectedObjectives] =
     useState<string[]>(OBJECTIVES);
@@ -55,32 +55,26 @@ export default function AiOptimizationPage() {
     setResult(null);
 
     const input: MaterialInput = {
+      // Data karakteristik prekursor masih berupa asumsi prototipe.
       precursor_moisture_pct: 8.5,
       precursor_ash_pct: 12,
       precursor_mineral_pct: 10,
       precursor_organic_pct: 65,
 
+      // Kondisi pra-karbonisasi
       precarbonization_temp_C: 450,
       precarbonization_time_min: 60,
 
+      // Parameter grafitisasi dari UI
       graphitization_temp_C: tempC,
       graphitization_time_min: timeMin,
-
       heating_rate_C_min: heatingRate,
       iron_catalyst_ratio_pct: catalystPct,
 
-      atmosphere: atmosphere.includes("Argon") ? "Argon" : "Nitrogen",
-
-      demineralization_method: pretreatment.includes("HCl")
-        ? "Acid Washing"
-        : pretreatment.includes("Sitrat")
-          ? "Acid Washing"
-          : "Water",
-
-      purification_method:
-        pretreatment.includes("HCl") || pretreatment.includes("Sitrat")
-          ? "Acid Washing"
-          : "Water",
+      // Kategori input mengikuti contoh kategori encoder backend
+      atmosphere: atmosphere,
+      demineralization_method: pretreatment,
+      purification_method: purification,
     };
 
     try {
@@ -230,7 +224,7 @@ export default function AiOptimizationPage() {
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-xs font-semibold text-navy">
-                  Kondisi Pra-Perlakuan
+                  Metode Demineralisasi
                 </span>
 
                 <select
@@ -238,9 +232,23 @@ export default function AiOptimizationPage() {
                   onChange={(e) => setPretreatment(e.target.value)}
                   className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
                 >
-                  <option>Demineralisasi HCl 1.0 M</option>
-                  <option>Demineralisasi HCl 1.5 M</option>
-                  <option>Pencucian Asam Sitrat</option>
+                  <option value="Acid">Acid Washing</option>
+                  <option value="Water">Water Washing</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="font-label text-xs font-semibold text-navy">
+                  Metode Purifikasi
+                </span>
+
+                <select
+                  value={purification}
+                  onChange={(e) => setPurification(e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
+                >
+                  <option value="Water">Water Washing</option>
+                  <option value="Acid">Acid Washing</option>
                 </select>
               </label>
 
@@ -254,9 +262,8 @@ export default function AiOptimizationPage() {
                   onChange={(e) => setAtmosphere(e.target.value)}
                   className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
                 >
-                  <option>Gas Nitrogen (N2)</option>
-                  <option>Gas Argon (Ar)</option>
-                  <option>Campuran N2 / H2 (95:5)</option>
+                  <option value="Nitrogen">Gas Nitrogen (N₂)</option>
+                  <option value="Argon">Gas Argon (Ar)</option>
                 </select>
               </label>
             </div>

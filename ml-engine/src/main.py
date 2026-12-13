@@ -1,16 +1,37 @@
 from src.final_model_adapter import predict_final_model
 from pathlib import Path
+from dotenv import load_dotenv
 import json
 import os
 
 import joblib
 import pandas as pd
+from dotenv import load_dotenv
+from supabase import create_client
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from src.optimize_graphitization import optimize_material
+
+from src.raw_material_assessment import (
+    RawMaterialInput,
+    evaluate_raw_material,
+)
+
+env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(env_path)
+
+print("ENV PATH:", env_path)
+print("ENV FILE EXISTS:", env_path.exists())
+print("SUPABASE URL LOADED:", bool(os.getenv("SUPABASE_URL")))
+print("SUPABASE KEY LOADED:", bool(os.getenv("SUPABASE_KEY")))
+
+# Load environment variables from ml-engine/.env
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
+
 
 
 # =========================================================
@@ -125,6 +146,7 @@ app = FastAPI(
     ),
     version="2.0.0",
 )
+
 
 
 # ---------------------------------------------------------
@@ -266,23 +288,35 @@ def prepare_input(data: MaterialInput):
 # 8. PREDICTION ENDPOINT - HYBRID FINAL MODEL
 # ---------------------------------------------------------
 
+
 @app.post("/predict")
 def predict(data: MaterialInput):
-
     try:
         input_encoded = prepare_input(data)
 
-        predictions = predict_final_model(
-            input_encoded
-        )
+        predictions = predict_final_model(input_encoded)
 
         prediction_results = {
-            target: round(
-                float(predictions[target]),
-                4,
-            )
+            target: round(float(predictions[target]), 4)
             for target in target_columns
         }
+
+        # Simpan hasil prediksi ke Supabase
+        supabase = get_supabase_client()
+
+        record = {
+            "input_data": data.model_dump(),
+            "predictions": prediction_results,
+            "model": "Hybrid Final Model",
+            "data_status": "synthetic_prototype",
+            "scientific_validation": False,
+        }
+
+        saved_record = (
+            supabase.table("prediction_history")
+            .insert(record)
+            .execute()
+        )
 
         return {
             "project": "SISIQ AI",
@@ -291,11 +325,14 @@ def predict(data: MaterialInput):
             "predictions": prediction_results,
             "data_status": "synthetic_prototype",
             "scientific_validation": False,
+            "saved": True,
+            "database_id": (
+                saved_record.data[0]["id"]
+                if saved_record.data else None
+            ),
             "warning": (
                 "Predictions are based on synthetic data. "
-                "Results are not experimentally validated "
-                "and must not be interpreted as real "
-                "material performance guarantees."
+                "Results are not experimentally validated."
             ),
         }
 
@@ -303,6 +340,40 @@ def predict(data: MaterialInput):
         raise HTTPException(
             status_code=500,
             detail=f"Prediction failed: {str(e)}",
+        )
+
+
+@app.get("/prediction/history")
+def get_prediction_history(limit: int = 50):
+    try:
+        if limit < 1 or limit > 200:
+            raise HTTPException(
+                status_code=422,
+                detail="limit harus antara 1 dan 200",
+            )
+
+        supabase = get_supabase_client()
+
+        response = (
+            supabase.table("prediction_history")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+
+        return {
+            "project": "SISIQ AI",
+            "count": len(response.data),
+            "items": response.data,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve prediction history: {str(e)}",
         )
 
 
@@ -335,6 +406,103 @@ def optimize_material_endpoint(
         )
 
 
+# =========================================================
+# RAW MATERIAL ASSESSMENT
+# =========================================================
+
+def get_supabase_client():
+    """Create a Supabase client using backend-only environment variables."""
+    supabase_url = os.getenv("SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_KEY")
+
+    if not supabase_url or not supabase_key:
+        raise RuntimeError(
+            "SUPABASE_URL dan SUPABASE_KEY harus diatur di ml-engine/.env"
+        )
+
+    return create_client(supabase_url, supabase_key)
+
+
+@app.post("/raw-material/assess")
+def assess_raw_material(data: RawMaterialInput):
+    try:
+        # Keep the existing prototype rule-based assessment unchanged.
+        result = evaluate_raw_material(data)
+
+        supabase = get_supabase_client()
+        record = {
+            "batch_id": result["id"],
+            "mass_kg": result["massKg"],
+            "moisture_pct": result["moisturePct"],
+            "mineral_pct": result["mineralPct"],
+            "ash_pct": result["ashPct"],
+            "organic_pct": result["organicPct"],
+            "grade": result["grade"],
+            "assessment_result": result,
+            "evaluation_method": result["evaluationMethod"],
+            "data_status": result["dataStatus"],
+            "scientific_validation": result["scientificValidation"],
+        }
+
+        insert_response = (
+            supabase.table("raw_material_assessments")
+            .insert(record)
+            .execute()
+        )
+        saved_record = insert_response.data[0] if insert_response.data else {}
+
+        return {
+            "project": "SISIQ AI",
+            "module": "Raw Material Assessment",
+            "result": result,
+            "saved": True,
+            "databaseId": saved_record.get("id"),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Raw material assessment failed: {str(e)}",
+        )
+
+
+@app.get("/raw-material/history")
+def get_raw_material_history(limit: int = 50):
+    try:
+        if limit < 1 or limit > 200:
+            raise HTTPException(
+                status_code=422,
+                detail="limit harus antara 1 dan 200",
+            )
+
+        supabase = get_supabase_client()
+        response = (
+            supabase.table("raw_material_assessments")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+
+        return {
+            "project": "SISIQ AI",
+            "module": "Raw Material Assessment History",
+            "count": len(response.data),
+            "items": response.data,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve raw material history: {str(e)}",
+        )
+
+
+
 # ---------------------------------------------------------
 # 10. HEALTH CHECK
 # ---------------------------------------------------------
@@ -350,7 +518,7 @@ def home():
         ),
         "status": "online",
         "version": "2.0.0",
-        "model_type": "multi_output_regression",
+        "model_type": "multi_target_ensemble",
         "targets": target_columns,
         "data_status": "synthetic_prototype",
     }

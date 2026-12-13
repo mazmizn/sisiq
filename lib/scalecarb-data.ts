@@ -201,49 +201,49 @@ export const INITIAL_BATCHES: ExperimentBatch[] = [
 
 export const INITIAL_RAW_MATERIALS: RawMaterialSample[] = [
   {
-    id: 'RM-2026-048',
-    source: 'Kakap Merah (Indramayu)',
+    id: "RM-2026-048",
+    source: "Sisik Ikan",
     massKg: 24.5,
     moisturePct: 8.1,
     mineralPct: 37.4,
     ashPct: 28.9,
     organicPct: 54.2,
-    grade: 'Good',
+    grade: "Good",
     pretreatment:
-      'Demineralisasi standar dengan HCl 1.0 M selama 4 jam pada suhu ruang, dilanjutkan pengeringan oven 80°C.',
+      "Demineralisasi standar dengan HCl 1.0 M selama 4 jam pada suhu ruang, dilanjutkan pengeringan oven 80°C.",
     issues:
-      'Tidak ada kendala signifikan. Kadar air dan abu berada dalam rentang optimal untuk menghasilkan prekursor bio-karbon yang konsisten.',
-    evaluatedAt: '02 Des 2026',
+      "Tidak ada kendala signifikan berdasarkan parameter simulasi. Hasil perlu dikonfirmasi melalui pengujian material.",
+    evaluatedAt: "Data Simulasi",
   },
   {
-    id: 'RM-2026-047',
-    source: 'Bandeng (Sidoarjo)',
+    id: "RM-2026-047",
+    source: "Sisik Ikan",
     massKg: 19.0,
     moisturePct: 12.6,
     mineralPct: 41.8,
     ashPct: 36.2,
     organicPct: 46.5,
-    grade: 'Moderate',
+    grade: "Moderate",
     pretreatment:
-      'Perpanjang perendaman asam HCl 1.5 M menjadi 6 jam dan tambahkan tahap pengeringan awal 90°C selama 3 jam.',
+      "Evaluasi kebutuhan demineralisasi dan pengeringan lanjutan berdasarkan karakteristik sampel.",
     issues:
-      'Kadar abu atau air sedikit di atas target. Berpotensi menurunkan rendemen karbonisasi sebesar 3–5% bila demineralisasi kurang tuntas.',
-    evaluatedAt: '29 Nov 2026',
+      "Parameter kadar abu atau air menunjukkan kebutuhan preprocessing lebih lanjut. Rekomendasi merupakan simulasi rule-based.",
+    evaluatedAt: "Data Simulasi",
   },
   {
-    id: 'RM-2026-046',
-    source: 'Nila (Cirata)',
+    id: "RM-2026-046",
+    source: "Sisik Ikan",
     massKg: 15.2,
     moisturePct: 16.4,
     mineralPct: 46.1,
     ashPct: 42.8,
     organicPct: 39.8,
-    grade: 'Poor',
+    grade: "Poor",
     pretreatment:
-      'Wajib demineralisasi dua tahap (HCl 2.0 M) dan pencucian ulang bertekanan sebelum karbonisasi.',
+      "Evaluasi ulang proses demineralisasi dan pengeringan sebelum material dipertimbangkan untuk karbonisasi.",
     issues:
-      'Risiko tinggi residu mineral Ca-P berlebih dan rendahnya fraksi karbon organik; tidak disarankan langsung masuk ke grafitisasi katalitik.',
-    evaluatedAt: '26 Nov 2026',
+      "Parameter simulasi menunjukkan kadar abu dan air tinggi serta fraksi organik rendah. Perlu verifikasi karakteristik material.",
+    evaluatedAt: "Data Simulasi",
   },
 ];
 
@@ -772,30 +772,37 @@ export function evaluateRawMaterialRules(input: {
   let issues: string;
 
   if (input.ashPct <= 32 && input.moisturePct <= 10 && input.organicPct >= 48) {
-    grade = 'Good';
+    grade = "Good";
+
     pretreatment =
-      'Demineralisasi standar dengan HCl 1.0 M selama 4 jam pada suhu ruang, dilanjutkan pengeringan oven 80°C.';
+      "Parameter simulasi menunjukkan kandidat untuk preprocessing standar. Kebutuhan demineralisasi dan pengeringan tetap harus ditentukan berdasarkan pengujian material.";
+
     issues =
-      'Tidak ada kendala signifikan. Kadar air dan abu berada dalam rentang optimal untuk menghasilkan prekursor bio-karbon yang konsisten.';
+      "Tidak ada kendala signifikan berdasarkan aturan prototype. Klasifikasi ini belum tervalidasi dengan eksperimen laboratorium.";
   } else if (input.ashPct <= 38 && input.moisturePct <= 14) {
-    grade = 'Moderate';
+    grade = "Moderate";
+
     pretreatment =
-      'Perpanjang perendaman asam HCl 1.5 M menjadi 6 jam dan tambahkan tahap pengeringan awal 90°C selama 3 jam.';
+      "Evaluasi kebutuhan demineralisasi dan pengeringan tambahan berdasarkan hasil karakterisasi material.";
+
     issues =
-      'Kadar abu atau air sedikit di atas target. Berpotensi menurunkan rendemen karbonisasi sebesar 3–5% bila demineralisasi kurang tuntas.';
+      "Parameter simulasi menunjukkan potensi kendala kadar abu atau air. Dampak aktual terhadap rendemen belum tervalidasi.";
   } else {
-    grade = 'Poor';
+    grade = "Poor";
+
     pretreatment =
-      'Wajib demineralisasi dua tahap (HCl 2.0 M) dan pencucian ulang bertekanan sebelum karbonisasi.';
+      "Evaluasi ulang preprocessing, demineralisasi, dan pengeringan sebelum material dipertimbangkan untuk karbonisasi.";
+
     issues =
-      'Risiko tinggi residu mineral Ca-P berlebih dan rendahnya fraksi karbon organik; tidak disarankan langsung masuk ke grafitisasi katalitik.';
+      "Parameter simulasi menunjukkan potensi residu mineral tinggi atau fraksi organik rendah. Perlu karakterisasi material lebih lanjut.";
   }
 
   return {
     ...input,
+    source: "Sisik Ikan",
     grade,
     pretreatment,
     issues,
-    evaluatedAt: 'Hari ini',
+    evaluatedAt: "Data Simulasi",
   };
 }
