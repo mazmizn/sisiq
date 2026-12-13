@@ -1,11 +1,13 @@
-from src.final_model_adapter import predict_final_model
 from pathlib import Path
 from itertools import product
 import json
 
 import joblib
 import pandas as pd
-from src.final_model_adapter import predict_final_model
+from src.final_model_adapter import (
+    predict_final_model,
+    predict_final_model_batch,
+)
 
 
 # =========================================================
@@ -155,6 +157,68 @@ def prepare_input(input_data):
         columns=feature_names,
         fill_value=0,
     )
+
+    return processed_data
+
+
+def prepare_input_batch(input_data_list):
+
+    # Create DataFrame from all candidate inputs
+    df = pd.DataFrame(input_data_list)
+
+    missing_numeric = [
+        feature
+        for feature in numeric_features
+        if feature not in df.columns
+    ]
+
+    missing_categorical = [
+        feature
+        for feature in categorical_features
+        if feature not in df.columns
+    ]
+
+    if missing_numeric or missing_categorical:
+        raise ValueError(
+            "Input tidak lengkap. Missing numeric: "
+            f"{missing_numeric}; missing categorical: "
+            f"{missing_categorical}"
+        )
+
+    numeric_data = df[numeric_features].copy()
+
+    # Encode categorical columns in one operation
+    categorical_data = encoder.transform(
+        df[categorical_features]
+    )
+
+    categorical_names = encoder.get_feature_names_out(
+        categorical_features
+    )
+
+    categorical_df = pd.DataFrame(
+        categorical_data,
+        columns=categorical_names,
+        index=df.index,
+    )
+
+    processed_data = pd.concat(
+        [
+            numeric_data,
+            categorical_df,
+        ],
+        axis=1,
+    )
+
+    processed_data = processed_data.reindex(
+        columns=feature_names,
+        fill_value=0,
+    )
+
+    if processed_data.isnull().any().any():
+        raise ValueError(
+            "Processed batch contains missing values."
+        )
 
     return processed_data
 
@@ -460,7 +524,12 @@ def optimize_material(base_input, top_n=5):
 
     catalyst_options = [5, 10, 15]
 
-    candidates = []
+    # -----------------------------------------------------
+    # 9A. GENERATE CANDIDATES AND BATCH PREDICT OUTPUTS
+    # -----------------------------------------------------
+
+    candidate_inputs = []
+    candidate_parameters = []
 
     combinations = product(
         temperature_options,
@@ -469,44 +538,54 @@ def optimize_material(base_input, top_n=5):
         catalyst_options,
     )
 
-    # -----------------------------------------------------
-    # 9A. GENERATE CANDIDATES AND PREDICT OUTPUTS
-    # -----------------------------------------------------
-
     for temp, time, heating_rate, catalyst in combinations:
-
         candidate = base_input.copy()
-
         candidate["graphitization_temp_C"] = temp
         candidate["graphitization_time_min"] = time
         candidate["heating_rate_C_min"] = heating_rate
         candidate["iron_catalyst_ratio_pct"] = catalyst
 
-        predictions = predict_material(candidate)
-        
-        candidates.append({
+        candidate_inputs.append(candidate)
+        candidate_parameters.append({
             "graphitization_temp_C": temp,
             "graphitization_time_min": time,
             "heating_rate_C_min": heating_rate,
             "iron_catalyst_ratio_pct": catalyst,
+        })
 
-            # Simpan nilai prediksi dengan presisi penuh
-            "carbon_purity_pct": predictions[
-                "carbon_purity_pct"
-            ],
+    # Preprocess all 108 candidates in one batch
+    processed_batch = prepare_input_batch(candidate_inputs)
 
-            "production_yield_pct": predictions[
-                "production_yield_pct"
-            ],
+    # Run model predictions for all candidates at once
+    batch_predictions = predict_final_model_batch(processed_batch)
 
+    if len(batch_predictions) != len(candidate_parameters):
+        raise ValueError(
+            "Jumlah hasil prediksi tidak sesuai jumlah kandidat: "
+            f"{len(batch_predictions)} predictions, "
+            f"{len(candidate_parameters)} candidates."
+        )
+
+    candidates = []
+
+    for parameters, predictions in zip(
+        candidate_parameters,
+        batch_predictions,
+    ):
+        candidates.append({
+            **parameters,
+            "carbon_purity_pct": predictions["carbon_purity_pct"],
+            "production_yield_pct": predictions["production_yield_pct"],
             "energy_consumption_kWh_kg": predictions[
                 "energy_consumption_kWh_kg"
             ],
-
-            "residual_iron_pct": predictions[
-                "residual_iron_pct"
-            ],
+            "residual_iron_pct": predictions["residual_iron_pct"],
         })
+
+    if len(candidates) != 108:
+        raise ValueError(
+            f"Expected 108 candidates, got {len(candidates)}."
+        )
 
     results_df = pd.DataFrame(candidates)
 

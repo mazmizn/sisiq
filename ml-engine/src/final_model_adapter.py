@@ -1,4 +1,4 @@
-
+import pandas as pd
 from pathlib import Path
 
 import joblib
@@ -94,10 +94,13 @@ class SISIQFinalModel:
                     processed_input
                 )[0]
 
-                predictions[target] = float(value)
+                predictions[target] = float(
+                    np.asarray(value).reshape(-1)[0]
+                )
 
         values = np.array(
-            [predictions[target] for target in TARGET_COLUMNS]
+            [predictions[target] for target in TARGET_COLUMNS],
+            dtype=float,
         )
 
         if not np.isfinite(values).all():
@@ -107,12 +110,86 @@ class SISIQFinalModel:
 
         return predictions
 
+    def predict_batch(self, processed_input):
+        """
+        Predict multiple candidate rows in one batch.
+        Returns a list of prediction dictionaries.
+        """
+
+        if len(processed_input) == 0:
+            return []
+
+        # Random Forest predicts all rows at once
+        rf_predictions = np.asarray(
+            self.rf_model.predict(processed_input),
+            dtype=float,
+        )
+
+        # Normalize single-row prediction shape if needed
+        if rf_predictions.ndim == 1:
+            rf_predictions = rf_predictions.reshape(1, -1)
+
+        if rf_predictions.shape != (
+            len(processed_input),
+            len(TARGET_COLUMNS),
+        ):
+            raise ValueError(
+                "Bentuk output Random Forest tidak sesuai. "
+                f"Expected {(len(processed_input), len(TARGET_COLUMNS))}, "
+                f"got {rf_predictions.shape}."
+            )
+
+        predictions_df = pd.DataFrame(
+            rf_predictions,
+            columns=TARGET_COLUMNS,
+            index=processed_input.index,
+        )
+
+        # Override targets using hybrid models
+        if self.hybrid_models is not None:
+
+            for target, model_name in MODEL_SELECTION.items():
+
+                model = self.hybrid_models[target]
+
+                hybrid_predictions = np.asarray(
+                    model.predict(processed_input),
+                    dtype=float,
+                ).reshape(-1)
+
+                if len(hybrid_predictions) != len(processed_input):
+                    raise ValueError(
+                        f"Jumlah prediksi hybrid untuk {target} tidak sesuai. "
+                        f"Expected {len(processed_input)}, "
+                        f"got {len(hybrid_predictions)}."
+                    )
+
+                predictions_df[target] = hybrid_predictions
+
+        values = predictions_df[
+            TARGET_COLUMNS
+        ].to_numpy(dtype=float)
+
+        if not np.isfinite(values).all():
+            raise ValueError(
+                "Model menghasilkan nilai NaN atau Infinity."
+            )
+
+        return predictions_df.to_dict(
+            orient="records"
+        )
+
 
 final_model = SISIQFinalModel()
 
 
 def predict_final_model(processed_input):
-
     return final_model.predict(
+        processed_input
+    )
+
+
+def predict_final_model_batch(processed_input):
+    return final_model.predict_batch(
         processed_input
     )
