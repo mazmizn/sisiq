@@ -1,0 +1,59 @@
+{
+    "audit": "SISIQ Audit 6C",
+    "models_tested": [
+        "RandomForest",
+        "ExtraTrees",
+        "GradientBoosting"
+    ],
+    "targets": [
+        "carbon_purity_pct",
+        "production_yield_pct",
+        "energy_consumption_kWh_kg",
+        "residual_iron_pct"
+    ],
+    "cv_method": "5-Fold KFold",
+    "selection_criteria": "Highest per-target CV R2, then lower CV gap",
+    "best_model_per_target": {
+        "carbon_purity_pct": {
+            "model": "ExtraTrees",
+            "cv_r2": 0.5938764718173797,
+            "cv_mae": 2.2579797242350406,
+            "cv_rmse": 2.844256546973584,
+            "cv_gap": 0.3712119921854409,
+            "test_r2": 0.4063969267828891,
+            "test_mae": 3.077118753593239,
+            "holdout_gap": 0.5607740343413518
+        },
+        "production_yield_pct": {
+            "model": "ExtraTrees",
+            "cv_r2": 0.4067471500206959,
+            "cv_mae": 3.3214143647814525,
+            "cv_rmse": 4.2343138023341975,
+            "cv_gap": 0.5478252245720128,
+            "test_r2": 0.4867353514675976,
+            "test_mae": 2.864784304857753,
+            "holdout_gap": 0.4740827327085698
+        },
+        "energy_consumption_kWh_kg": {
+            "model": "GradientBoosting",
+            "cv_r2": 0.7733871406888004,
+            "cv_mae": 0.21812131328432938,
+            "cv_rmse": 0.2717772507857547,
+            "cv_gap": 0.2230224367931828,
+            "test_r2": 0.8085325027858402,
+            "test_mae": 0.2300576263238545,
+            "holdout_gap": 0.18468403208107564
+        },
+        "residual_iron_pct": {
+            "model": "ExtraTrees",
+            "cv_r2": 0.6836439909097572,
+            "cv_mae": 0.7649115812082955,
+            "cv_rmse": 0.9503860746100162,
+            "cv_gap": 0.29306726687913665,
+            "test_r2": 0.6605421393956877,
+            "test_mae": 0.7122433171584739,
+            "holdout_gap": 0.3177092161778844
+        }
+    },
+    "data_warning": "Dataset is synthetic. This audit is not experimental material validation."
+}

@@ -1,0 +1,111 @@
+{
+    "audit": "SISIQ Audit 6D",
+    "selected_models": {
+        "carbon_purity_pct": {
+            "model_name": "ExtraTrees",
+            "cv_r2": 0.593876471817379,
+            "cv_mae": 2.2579797242350415,
+            "cv_rmse": 2.844256546973587,
+            "cv_gap": 0.37121199218544176
+        },
+        "production_yield_pct": {
+            "model_name": "ExtraTrees",
+            "cv_r2": 0.40674715002069667,
+            "cv_mae": 3.3214143647814502,
+            "cv_rmse": 4.234313802334197,
+            "cv_gap": 0.5478252245720121
+        },
+        "energy_consumption_kWh_kg": {
+            "model_name": "GradientBoosting",
+            "cv_r2": 0.7733871406888004,
+            "cv_mae": 0.21812131328432938,
+            "cv_rmse": 0.2717772507857547,
+            "cv_gap": 0.2230224367931828
+        },
+        "residual_iron_pct": {
+            "model_name": "ExtraTrees",
+            "cv_r2": 0.6836439909097575,
+            "cv_mae": 0.7649115812082955,
+            "cv_rmse": 0.9503860746100162,
+            "cv_gap": 0.2930672668791364
+        }
+    },
+    "holdout_results": [
+        {
+            "target": "carbon_purity_pct",
+            "selected_model": "ExtraTrees",
+            "train_r2": 0.9671709611242406,
+            "test_r2": 0.4063969267828885,
+            "train_mae": 0.5924601197506136,
+            "test_mae": 3.0771187535932443,
+            "test_rmse": 3.8265951716578663,
+            "holdout_gap": 0.5607740343413521
+        },
+        {
+            "target": "production_yield_pct",
+            "selected_model": "ExtraTrees",
+            "train_r2": 0.9608180841761673,
+            "test_r2": 0.48673535146759683,
+            "train_mae": 0.8292814956539865,
+            "test_mae": 2.8647843048577513,
+            "test_rmse": 3.941971057861889,
+            "holdout_gap": 0.4740827327085705
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "selected_model": "GradientBoosting",
+            "train_r2": 0.9932165348669159,
+            "test_r2": 0.8085325027858402,
+            "train_mae": 0.0402957219154453,
+            "test_mae": 0.2300576263238545,
+            "test_rmse": 0.2763249219230259,
+            "holdout_gap": 0.18468403208107564
+        },
+        {
+            "target": "residual_iron_pct",
+            "selected_model": "ExtraTrees",
+            "train_r2": 0.9782513555735721,
+            "test_r2": 0.6605421393956877,
+            "train_mae": 0.19799786470364403,
+            "test_mae": 0.7122433171584739,
+            "test_rmse": 0.8238596005550589,
+            "holdout_gap": 0.3177092161778844
+        }
+    ],
+    "multioutput_results": [
+        {
+            "target": "carbon_purity_pct",
+            "model": "MultiOutputRandomForest",
+            "train_r2": 0.945068948132061,
+            "test_r2": 0.4382908933369922,
+            "test_mae": 3.000123758350509,
+            "test_rmse": 3.72237550160273
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "MultiOutputRandomForest",
+            "train_r2": 0.9221434681028633,
+            "test_r2": 0.5548593648659061,
+            "test_mae": 2.631412663083995,
+            "test_rmse": 3.6710590933170435
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "MultiOutputRandomForest",
+            "train_r2": 0.9539403689432219,
+            "test_r2": 0.6904804669332655,
+            "test_mae": 0.28087738160838915,
+            "test_rmse": 0.3513310685339908
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "MultiOutputRandomForest",
+            "train_r2": 0.9285273212095535,
+            "test_r2": 0.3105219362099677,
+            "test_mae": 0.9037755600575739,
+            "test_rmse": 1.1741416630086923
+        }
+    ],
+    "model_directory": "C:\\Users\\Lenovo\\Documents\\LombaAshira\\sisiq\\ml-engine\\models\\final",
+    "warning": "Models were evaluated on synthetic data only. No experimental material validation has been performed."
+}

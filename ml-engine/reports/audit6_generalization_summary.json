@@ -1,0 +1,200 @@
+{
+    "audit": "Audit 6 - Model Generalization",
+    "dataset_source": "synthetic",
+    "samples_train": 80,
+    "samples_test": 20,
+    "features": 18,
+    "targets": [
+        "carbon_purity_pct",
+        "production_yield_pct",
+        "energy_consumption_kWh_kg",
+        "residual_iron_pct"
+    ],
+    "cross_validation_folds": 5,
+    "random_forest": [
+        {
+            "target": "carbon_purity_pct",
+            "model": "RandomForest",
+            "MAE_mean": 2.458177670489385,
+            "MAE_std": 0.2954261275366484,
+            "RMSE_mean": 2.991541731799738,
+            "RMSE_std": 0.31510994662346087,
+            "R2_mean": 0.5564069440366988,
+            "R2_std": 0.08117165337024622
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "RandomForest",
+            "MAE_mean": 3.269544093148968,
+            "MAE_std": 0.5764908068725042,
+            "RMSE_mean": 4.243438750624714,
+            "RMSE_std": 0.8256249492355332,
+            "R2_mean": 0.38540310470685774,
+            "R2_std": 0.23350677603001985
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "RandomForest",
+            "MAE_mean": 0.2208258609678202,
+            "MAE_std": 0.0362506317135682,
+            "RMSE_mean": 0.2942860766042812,
+            "RMSE_std": 0.0324354015538896,
+            "R2_mean": 0.7463136210112489,
+            "R2_std": 0.055808024984421
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "RandomForest",
+            "MAE_mean": 0.9633355758951223,
+            "MAE_std": 0.2150093191946825,
+            "RMSE_mean": 1.1438640665487754,
+            "RMSE_std": 0.2110472165262642,
+            "R2_mean": 0.5421811399984962,
+            "R2_std": 0.05763481691785325
+        }
+    ],
+    "baseline": [
+        {
+            "target": "carbon_purity_pct",
+            "model": "DummyMean",
+            "MAE_mean": 3.7755526689598375,
+            "RMSE_mean": 4.617645558492095,
+            "R2_mean": -0.030704634892326645
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "DummyMean",
+            "MAE_mean": 4.61301774618722,
+            "RMSE_mean": 5.804315675113782,
+            "R2_mean": -0.0732994037989223
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "DummyMean",
+            "MAE_mean": 0.4677699418670479,
+            "RMSE_mean": 0.6106533579709392,
+            "R2_mean": -0.061708370716336836
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "DummyMean",
+            "MAE_mean": 1.577140472664468,
+            "RMSE_mean": 1.8105852214294,
+            "R2_mean": -0.15315215756604078
+        }
+    ],
+    "train_test": [
+        {
+            "target": "carbon_purity_pct",
+            "train_MAE": 0.856714878301327,
+            "test_MAE": 2.9328199630853495,
+            "train_RMSE": 1.0885639558609652,
+            "test_RMSE": 3.7124452980386,
+            "train_R2": 0.9450228560288234,
+            "test_R2": 0.44128384538647847,
+            "R2_gap": 0.5037390106423449
+        },
+        {
+            "target": "production_yield_pct",
+            "train_MAE": 1.2304943899366012,
+            "test_MAE": 2.621805643294489,
+            "train_RMSE": 1.629029606489994,
+            "test_RMSE": 3.656571662807082,
+            "train_R2": 0.9229128842669039,
+            "test_R2": 0.5583658292574097,
+            "R2_gap": 0.36454705500949414
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "train_MAE": 0.08089732492867882,
+            "test_MAE": 0.2153205222708455,
+            "train_RMSE": 0.1045564302012069,
+            "test_RMSE": 0.26143476178704034,
+            "train_R2": 0.9707319873257202,
+            "test_R2": 0.8286115248296951,
+            "R2_gap": 0.14212046249602506
+        },
+        {
+            "target": "residual_iron_pct",
+            "train_MAE": 0.3162070839558,
+            "test_MAE": 1.0005914148079982,
+            "train_RMSE": 0.39193149324706994,
+            "test_RMSE": 1.1504545907216177,
+            "train_R2": 0.9520865961517884,
+            "test_R2": 0.3380603153485777,
+            "R2_gap": 0.6140262808032106
+        }
+    ],
+    "model_comparison": [
+        {
+            "target": "carbon_purity_pct",
+            "model_RF": "RandomForest",
+            "MAE_mean_RF": 2.458177670489385,
+            "MAE_std": 0.2954261275366484,
+            "RMSE_mean_RF": 2.991541731799738,
+            "RMSE_std": 0.31510994662346087,
+            "R2_mean_RF": 0.5564069440366988,
+            "R2_std": 0.08117165337024622,
+            "model_Baseline": "DummyMean",
+            "MAE_mean_Baseline": 3.7755526689598375,
+            "RMSE_mean_Baseline": 4.617645558492095,
+            "R2_mean_Baseline": -0.030704634892326645,
+            "MAE_improvement_pct": 34.892242645720756,
+            "RMSE_improvement_pct": 35.2149987714381
+        },
+        {
+            "target": "production_yield_pct",
+            "model_RF": "RandomForest",
+            "MAE_mean_RF": 3.269544093148968,
+            "MAE_std": 0.5764908068725042,
+            "RMSE_mean_RF": 4.243438750624714,
+            "RMSE_std": 0.8256249492355332,
+            "R2_mean_RF": 0.38540310470685774,
+            "R2_std": 0.23350677603001985,
+            "model_Baseline": "DummyMean",
+            "MAE_mean_Baseline": 4.61301774618722,
+            "RMSE_mean_Baseline": 5.804315675113782,
+            "R2_mean_Baseline": -0.0732994037989223,
+            "MAE_improvement_pct": 29.12353099332141,
+            "RMSE_improvement_pct": 26.89166151285302
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model_RF": "RandomForest",
+            "MAE_mean_RF": 0.2208258609678202,
+            "MAE_std": 0.0362506317135682,
+            "RMSE_mean_RF": 0.2942860766042812,
+            "RMSE_std": 0.0324354015538896,
+            "R2_mean_RF": 0.7463136210112489,
+            "R2_std": 0.055808024984421,
+            "model_Baseline": "DummyMean",
+            "MAE_mean_Baseline": 0.4677699418670479,
+            "RMSE_mean_Baseline": 0.6106533579709392,
+            "R2_mean_Baseline": -0.061708370716336836,
+            "MAE_improvement_pct": 52.79178048798515,
+            "RMSE_improvement_pct": 51.807998308217584
+        },
+        {
+            "target": "residual_iron_pct",
+            "model_RF": "RandomForest",
+            "MAE_mean_RF": 0.9633355758951223,
+            "MAE_std": 0.2150093191946825,
+            "RMSE_mean_RF": 1.1438640665487754,
+            "RMSE_std": 0.2110472165262642,
+            "R2_mean_RF": 0.5421811399984962,
+            "R2_std": 0.05763481691785325,
+            "model_Baseline": "DummyMean",
+            "MAE_mean_Baseline": 1.577140472664468,
+            "RMSE_mean_Baseline": 1.8105852214294,
+            "R2_mean_Baseline": -0.15315215756604078,
+            "MAE_improvement_pct": 38.91884758574266,
+            "RMSE_improvement_pct": 36.82351689329869
+        }
+    ],
+    "limitations": [
+        "Dataset masih sintetis.",
+        "Cross-validation hanya menguji generalisasi pada pola sintetis.",
+        "Tidak membuktikan akurasi prediksi pada material nyata.",
+        "Hasil model tidak dapat dianggap sebagai confidence eksperimen."
+    ]
+}

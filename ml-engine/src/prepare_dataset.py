@@ -1,6 +1,7 @@
 
 from pathlib import Path
 import json
+import joblib
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -8,8 +9,9 @@ from sklearn.preprocessing import OneHotEncoder
 
 
 # =========================================================
-# SISIQ AI - Dataset Preparation
-# Target: Predict Carbon Purity
+# SISIQ AI - DATASET PREPARATION
+# Version: 2.0
+# Target: Multi-Output Regression
 # =========================================================
 
 project_root = Path(__file__).resolve().parents[1]
@@ -21,23 +23,36 @@ output_dir.mkdir(parents=True, exist_ok=True)
 
 
 # ---------------------------------------------------------
-# 1. Load dataset
+# 1. LOAD DATASET
 # ---------------------------------------------------------
 
 print("=" * 60)
-print("SISIQ AI - DATA PREPROCESSING")
+print("SISIQ AI - DATA PREPROCESSING V2")
 print("=" * 60)
+
+if not dataset_path.exists():
+    raise FileNotFoundError(
+        f"Dataset tidak ditemukan: {dataset_path}"
+    )
 
 df = pd.read_csv(dataset_path)
 
-print(f"\nDataset loaded: {df.shape[0]} rows, {df.shape[1]} columns")
+print(
+    f"\nDataset loaded: {df.shape[0]} rows, "
+    f"{df.shape[1]} columns"
+)
 
 
 # ---------------------------------------------------------
-# 2. Define input features and target
+# 2. DEFINE FEATURES AND MULTIPLE TARGETS
 # ---------------------------------------------------------
 
-target_column = "carbon_purity_pct"
+target_columns = [
+    "carbon_purity_pct",
+    "production_yield_pct",
+    "energy_consumption_kWh_kg",
+    "residual_iron_pct",
+]
 
 numeric_features = [
     "precursor_moisture_pct",
@@ -53,57 +68,87 @@ numeric_features = [
 ]
 
 categorical_features = [
-    "fish_species",
     "atmosphere",
     "demineralization_method",
     "purification_method",
 ]
 
-feature_columns = numeric_features + categorical_features
+feature_columns = (
+    numeric_features + categorical_features
+)
 
-X = df[feature_columns].copy()
-y = df[target_column].copy()
+
+# ---------------------------------------------------------
+# 3. VALIDATE REQUIRED COLUMNS
+# ---------------------------------------------------------
+
+required_columns = (
+    feature_columns + target_columns
+)
+
+missing_columns = [
+    column
+    for column in required_columns
+    if column not in df.columns
+]
+
+if missing_columns:
+    raise ValueError(
+        f"Kolom dataset tidak lengkap: {missing_columns}"
+    )
 
 print("\nInput features:", len(feature_columns))
-print("Target:", target_column)
+print("Target outputs:", len(target_columns))
+
+print("\nTarget variables:")
+for target in target_columns:
+    print(f"- {target}")
 
 
 # ---------------------------------------------------------
-# 3. Handle missing values
+# 4. PREPARE X AND Y
 # ---------------------------------------------------------
 
-# Kategori kosong diberi label Unknown.
-# Ini menjaga informasi bahwa metode belum tercatat.
+X = df[feature_columns].copy()
+Y = df[target_columns].copy()
+
+
+# ---------------------------------------------------------
+# 5. HANDLE CATEGORICAL MISSING VALUES
+# ---------------------------------------------------------
 
 X[categorical_features] = (
     X[categorical_features].fillna("Unknown")
 )
 
-# Fitur numerik yang kosong diisi median.
-# Dataset simulasi saat ini tidak memiliki missing
-# numerik pada input, tetapi ini membuat pipeline
-# lebih siap untuk dataset berikutnya.
 
-for column in numeric_features:
-    X[column] = X[column].fillna(X[column].median())
+# ---------------------------------------------------------
+# 6. VALIDATE TARGET VALUES
+# ---------------------------------------------------------
 
+Y = Y.apply(
+    pd.to_numeric,
+    errors="coerce",
+)
 
-print("\nMissing values after handling:")
-print(X.isnull().sum().sum())
+if Y.isnull().any().any():
+    raise ValueError(
+        "Target dataset mengandung missing atau "
+        "nilai non-numerik. Periksa dataset."
+    )
+
+print("\nTarget validation passed.")
 
 
 # ---------------------------------------------------------
-# 4. Split training and testing data
+# 7. SPLIT TRAINING AND TESTING DATA
 # ---------------------------------------------------------
 
-# Training data: 80%
-# Testing data : 20%
-
-X_train, X_test, y_train, y_test = train_test_split(
+X_train, X_test, Y_train, Y_test = train_test_split(
     X,
-    y,
+    Y,
     test_size=0.2,
-    random_state=42
+    random_state=42,
 )
 
 print("\nData split:")
@@ -112,15 +157,36 @@ print("Testing :", X_test.shape[0], "rows")
 
 
 # ---------------------------------------------------------
-# 5. Encode categorical features
+# 8. HANDLE NUMERIC MISSING VALUES
+# Fit median using training data only
 # ---------------------------------------------------------
 
-# One-Hot Encoding mengubah kategori teks menjadi
-# kolom numerik. Encoder hanya belajar dari data train.
+numeric_medians = X_train[numeric_features].median()
+
+X_train[numeric_features] = (
+    X_train[numeric_features].fillna(
+        numeric_medians
+    )
+)
+
+X_test[numeric_features] = (
+    X_test[numeric_features].fillna(
+        numeric_medians
+    )
+)
+
+print("\nMissing values after handling:")
+print("Training:", X_train.isnull().sum().sum())
+print("Testing :", X_test.isnull().sum().sum())
+
+
+# ---------------------------------------------------------
+# 9. ENCODE CATEGORICAL FEATURES
+# ---------------------------------------------------------
 
 encoder = OneHotEncoder(
     handle_unknown="ignore",
-    sparse_output=False
+    sparse_output=False,
 )
 
 X_train_encoded = encoder.fit_transform(
@@ -131,90 +197,175 @@ X_test_encoded = encoder.transform(
     X_test[categorical_features]
 )
 
-encoded_feature_names = encoder.get_feature_names_out(
-    categorical_features
+encoded_feature_names = (
+    encoder.get_feature_names_out(
+        categorical_features
+    )
 )
 
 
 # ---------------------------------------------------------
-# 6. Combine numeric and encoded categorical features
+# 10. COMBINE NUMERIC AND ENCODED FEATURES
 # ---------------------------------------------------------
 
-X_train_numeric = X_train[numeric_features].to_numpy()
-X_test_numeric = X_test[numeric_features].to_numpy()
+X_train_numeric_df = pd.DataFrame(
+    X_train[numeric_features].to_numpy(),
+    columns=numeric_features,
+    index=X_train.index,
+)
 
-X_train_final = pd.DataFrame(
-    data=[
-        list(numeric_row) + list(encoded_row)
-        for numeric_row, encoded_row in zip(
-            X_train_numeric,
-            X_train_encoded
-        )
+X_test_numeric_df = pd.DataFrame(
+    X_test[numeric_features].to_numpy(),
+    columns=numeric_features,
+    index=X_test.index,
+)
+
+X_train_encoded_df = pd.DataFrame(
+    X_train_encoded,
+    columns=encoded_feature_names,
+    index=X_train.index,
+)
+
+X_test_encoded_df = pd.DataFrame(
+    X_test_encoded,
+    columns=encoded_feature_names,
+    index=X_test.index,
+)
+
+X_train_final = pd.concat(
+    [
+        X_train_numeric_df,
+        X_train_encoded_df,
     ],
-    columns=numeric_features + list(encoded_feature_names)
+    axis=1,
 )
 
-X_test_final = pd.DataFrame(
-    data=[
-        list(numeric_row) + list(encoded_row)
-        for numeric_row, encoded_row in zip(
-            X_test_numeric,
-            X_test_encoded
-        )
+X_test_final = pd.concat(
+    [
+        X_test_numeric_df,
+        X_test_encoded_df,
     ],
-    columns=numeric_features + list(encoded_feature_names)
+    axis=1,
 )
 
 
 # ---------------------------------------------------------
-# 7. Save prepared datasets
+# 11. VALIDATE FEATURE CONSISTENCY
+# ---------------------------------------------------------
+
+if list(X_train_final.columns) != list(
+    X_test_final.columns
+):
+    raise ValueError(
+        "Training dan testing feature columns tidak cocok."
+    )
+
+if X_train_final.isnull().any().any():
+    raise ValueError(
+        "Training features masih mengandung missing values."
+    )
+
+if X_test_final.isnull().any().any():
+    raise ValueError(
+        "Testing features masih mengandung missing values."
+    )
+
+if Y_train.isnull().any().any():
+    raise ValueError(
+        "Training targets masih mengandung missing values."
+    )
+
+if Y_test.isnull().any().any():
+    raise ValueError(
+        "Testing targets masih mengandung missing values."
+    )
+
+print("\nFeature validation passed.")
+print("Target validation passed.")
+
+
+# ---------------------------------------------------------
+# 12. SAVE PREPARED DATASETS
 # ---------------------------------------------------------
 
 X_train_final.to_csv(
     output_dir / "X_train.csv",
-    index=False
+    index=False,
 )
 
 X_test_final.to_csv(
     output_dir / "X_test.csv",
-    index=False
+    index=False,
 )
 
-y_train.to_csv(
+Y_train.to_csv(
     output_dir / "y_train.csv",
-    index=False
+    index=False,
 )
 
-y_test.to_csv(
+Y_test.to_csv(
     output_dir / "y_test.csv",
-    index=False
+    index=False,
 )
 
-# Simpan daftar fitur supaya model mengetahui
-# urutan kolom input ketika digunakan kembali.
+
+# ---------------------------------------------------------
+# 13. SAVE FEATURE AND TARGET NAMES
+# ---------------------------------------------------------
 
 with open(
     output_dir / "feature_names.json",
     "w",
-    encoding="utf-8"
+    encoding="utf-8",
 ) as file:
     json.dump(
         list(X_train_final.columns),
         file,
-        indent=4
+        indent=4,
+    )
+
+with open(
+    output_dir / "target_names.json",
+    "w",
+    encoding="utf-8",
+) as file:
+    json.dump(
+        target_columns,
+        file,
+        indent=4,
     )
 
 
 # ---------------------------------------------------------
-# 8. Final report
+# 14. SAVE ENCODER
+# ---------------------------------------------------------
+
+encoder_path = (
+    output_dir / "categorical_encoder.joblib"
+)
+
+joblib.dump(
+    encoder,
+    encoder_path,
+)
+
+print("\nEncoder saved to:")
+print(encoder_path)
+
+
+# ---------------------------------------------------------
+# 15. FINAL REPORT
 # ---------------------------------------------------------
 
 print("\n" + "=" * 60)
-print("PREPROCESSING COMPLETED")
+print("PREPROCESSING V2 COMPLETED")
 print("=" * 60)
 
 print("Training features:", X_train_final.shape)
 print("Testing features :", X_test_final.shape)
+
+print("\nTraining targets:", Y_train.shape)
+print("Testing targets :", Y_test.shape)
 
 print("\nOutput files:")
 print("- X_train.csv")
@@ -222,6 +373,8 @@ print("- X_test.csv")
 print("- y_train.csv")
 print("- y_test.csv")
 print("- feature_names.json")
+print("- target_names.json")
+print("- categorical_encoder.joblib")
 
 print("\nAll files saved to:")
 print(output_dir)

@@ -1,19 +1,23 @@
-
 # Next.js
 node_modules/
 .next/
 out/
 coverage/
 
+# TypeScript cache
+*.tsbuildinfo
+
 # Python
 ml-engine/.venv/
+venv/
 __pycache__/
 *.py[cod]
 ml-engine/.pytest_cache/
 ml-engine/.ipynb_checkpoints/
 
 # Environment & secrets
-.env*
+.env
+.env.*
 !.env.example
 
 # Logs
@@ -26,3 +30,15 @@ Thumbs.db
 
 # Generated ML outputs
 ml-engine/data/processed/
+
+# Python generated artifacts
+ml-engine/reports/__pycache__/
+
+# Temporary & local files
+*.tmp
+*.bak
+
+# Build artifacts
+*.egg-info/
+dist/
+build/

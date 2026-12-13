@@ -1,11 +1,86 @@
 {
     "model": "RandomForestRegressor",
-    "target": "carbon_purity_pct",
+    "model_type": "multi_output_regression",
+    "targets": [
+        "carbon_purity_pct",
+        "production_yield_pct",
+        "energy_consumption_kWh_kg",
+        "residual_iron_pct"
+    ],
     "training_samples": 80,
     "testing_samples": 20,
-    "feature_count": 22,
-    "MAE": 2.793090553379636,
-    "RMSE": 3.191427863688518,
-    "R2": 0.5124629920962438,
-    "dataset_type": "synthetic"
+    "feature_count": 18,
+    "target_count": 4,
+    "training_metrics": {
+        "carbon_purity_pct": {
+            "MAE": 0.8669339559942324,
+            "RMSE": 1.0881075414370318,
+            "R2": 0.945068948132061
+        },
+        "production_yield_pct": {
+            "MAE": 1.2491053384207624,
+            "RMSE": 1.6371391953680452,
+            "R2": 0.9221434681028633
+        },
+        "energy_consumption_kWh_kg": {
+            "MAE": 0.10114455097654936,
+            "RMSE": 0.13116391081996548,
+            "R2": 0.9539403689432218
+        },
+        "residual_iron_pct": {
+            "MAE": 0.40049727293345133,
+            "RMSE": 0.4786870510426808,
+            "R2": 0.9285273212095535
+        }
+    },
+    "testing_metrics": {
+        "carbon_purity_pct": {
+            "MAE": 3.0001237583505103,
+            "RMSE": 3.7223755016027353,
+            "R2": 0.4382908933369907
+        },
+        "production_yield_pct": {
+            "MAE": 2.6314126630839967,
+            "RMSE": 3.671059093317044,
+            "R2": 0.5548593648659061
+        },
+        "energy_consumption_kWh_kg": {
+            "MAE": 0.280877381608389,
+            "RMSE": 0.35133106853399093,
+            "R2": 0.6904804669332653
+        },
+        "residual_iron_pct": {
+            "MAE": 0.9037755600575741,
+            "RMSE": 1.1741416630086923,
+            "R2": 0.3105219362099676
+        }
+    },
+    "cross_validation_metrics": {
+        "folds": 5,
+        "per_target": {
+            "carbon_purity_pct": {
+                "MAE": 2.3011827715412836,
+                "RMSE": 2.859414997757042,
+                "R2": 0.5535833155756082
+            },
+            "production_yield_pct": {
+                "MAE": 3.178279911942462,
+                "RMSE": 4.301344104588859,
+                "R2": 0.36955209428474234
+            },
+            "energy_consumption_kWh_kg": {
+                "MAE": 0.2304513231119763,
+                "RMSE": 0.2904777626973448,
+                "R2": 0.7428231731526495
+            },
+            "residual_iron_pct": {
+                "MAE": 0.8925803370196761,
+                "RMSE": 1.096829596026398,
+                "R2": 0.5692130489456899
+            }
+        }
+    },
+    "dataset_type": "synthetic",
+    "data_status": "synthetic_prototype",
+    "scientific_validation": false
 }

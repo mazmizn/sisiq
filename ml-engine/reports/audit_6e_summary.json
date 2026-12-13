@@ -1,0 +1,232 @@
+{
+    "audit": "SISIQ Audit 6E",
+    "hybrid_configuration": {
+        "carbon_purity_pct": "ExtraTrees",
+        "production_yield_pct": "ExtraTrees",
+        "energy_consumption_kWh_kg": "GradientBoosting",
+        "residual_iron_pct": "ExtraTrees"
+    },
+    "repeated_cv": [
+        {
+            "target": "carbon_purity_pct",
+            "model": "RandomForest",
+            "cv_mae_mean": 2.4694331929883098,
+            "cv_mae_std": 0.43295708909553465,
+            "cv_rmse_mean": 2.9656793899473133,
+            "cv_rmse_std": 0.5205017853756697,
+            "cv_r2_mean": 0.512455211073114,
+            "cv_r2_std": 0.22464784210577815,
+            "cv_train_r2_mean": 0.9474896978602005,
+            "cv_gap": 0.43503448678708656
+        },
+        {
+            "target": "carbon_purity_pct",
+            "model": "HybridSelected",
+            "cv_mae_mean": 2.2698750011297606,
+            "cv_mae_std": 0.45275474281065503,
+            "cv_rmse_mean": 2.7950071076581664,
+            "cv_rmse_std": 0.5312785543979864,
+            "cv_r2_mean": 0.5719558048712606,
+            "cv_r2_std": 0.16380214007276375,
+            "cv_train_r2_mean": 0.9653480035454034,
+            "cv_gap": 0.39339219867414277
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "RandomForest",
+            "cv_mae_mean": 3.3510671611025287,
+            "cv_mae_std": 0.658153066386172,
+            "cv_rmse_mean": 4.3647837945009,
+            "cv_rmse_std": 0.8229156679527642,
+            "cv_r2_mean": 0.2665421537790607,
+            "cv_r2_std": 0.38003992635235906,
+            "cv_train_r2_mean": 0.9224150273188378,
+            "cv_gap": 0.6558728735397772
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "HybridSelected",
+            "cv_mae_mean": 3.2781531886423423,
+            "cv_mae_std": 0.6844403289000615,
+            "cv_rmse_mean": 4.180553028756053,
+            "cv_rmse_std": 0.8384377155761924,
+            "cv_r2_mean": 0.3500902121279317,
+            "cv_r2_std": 0.28589369762607625,
+            "cv_train_r2_mean": 0.9557960370777306,
+            "cv_gap": 0.605705824949799
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "RandomForest",
+            "cv_mae_mean": 0.22523158026899728,
+            "cv_mae_std": 0.02770189333648552,
+            "cv_rmse_mean": 0.2969908430488932,
+            "cv_rmse_std": 0.02967814363525538,
+            "cv_r2_mean": 0.73159541627849,
+            "cv_r2_std": 0.06431169775086241,
+            "cv_train_r2_mean": 0.9679035000646729,
+            "cv_gap": 0.23630808378618284
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "HybridSelected",
+            "cv_mae_mean": 0.21856817769045722,
+            "cv_mae_std": 0.02565557198047983,
+            "cv_rmse_mean": 0.2729116712203039,
+            "cv_rmse_std": 0.02512961705105248,
+            "cv_r2_mean": 0.7660721569249754,
+            "cv_r2_std": 0.07660399360089867,
+            "cv_train_r2_mean": 0.9960437036052385,
+            "cv_gap": 0.2299715466802631
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "RandomForest",
+            "cv_mae_mean": 0.94025391933444,
+            "cv_mae_std": 0.1879829523987099,
+            "cv_rmse_mean": 1.1315168397148694,
+            "cv_rmse_std": 0.2008316947033994,
+            "cv_r2_mean": 0.5490874976945129,
+            "cv_r2_std": 0.08067001081061291,
+            "cv_train_r2_mean": 0.9478118587567116,
+            "cv_gap": 0.39872436106219866
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "HybridSelected",
+            "cv_mae_mean": 0.7547018788322609,
+            "cv_mae_std": 0.1419589717179311,
+            "cv_rmse_mean": 0.9205785891870567,
+            "cv_rmse_std": 0.1692566593001863,
+            "cv_r2_mean": 0.7005885387758698,
+            "cv_r2_std": 0.07455286087496697,
+            "cv_train_r2_mean": 0.9754905349990217,
+            "cv_gap": 0.2749019962231519
+        }
+    ],
+    "holdout_results": [
+        {
+            "target": "carbon_purity_pct",
+            "model": "ExtraTrees",
+            "train_r2": 0.967170961124241,
+            "test_r2": 0.4063969267828913,
+            "train_mae": 0.5924601197506094,
+            "test_mae": 3.0771187535932336,
+            "test_rmse": 3.826595171657857,
+            "holdout_gap": 0.5607740343413496
+        },
+        {
+            "target": "production_yield_pct",
+            "model": "ExtraTrees",
+            "train_r2": 0.9608180841761672,
+            "test_r2": 0.48673535146759694,
+            "train_mae": 0.8292814956539882,
+            "test_mae": 2.86478430485775,
+            "test_rmse": 3.9419710578618887,
+            "holdout_gap": 0.47408273270857026
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "model": "GradientBoosting",
+            "train_r2": 0.9932165348669159,
+            "test_r2": 0.8085325027858402,
+            "train_mae": 0.0402957219154453,
+            "test_mae": 0.2300576263238545,
+            "test_rmse": 0.2763249219230259,
+            "holdout_gap": 0.18468403208107564
+        },
+        {
+            "target": "residual_iron_pct",
+            "model": "ExtraTrees",
+            "train_r2": 0.978251355573572,
+            "test_r2": 0.6605421393956878,
+            "train_mae": 0.19799786470364408,
+            "test_mae": 0.712243317158474,
+            "test_rmse": 0.8238596005550588,
+            "holdout_gap": 0.31770921617788417
+        }
+    ],
+    "hybrid_vs_rf": [
+        {
+            "target": "carbon_purity_pct",
+            "hybrid_model": "ExtraTrees",
+            "hybrid_test_r2": 0.40639692678288986,
+            "rf_test_r2": 0.43829089333699056,
+            "hybrid_test_mae": 3.077118753593237,
+            "rf_test_mae": 3.0001237583505103,
+            "hybrid_test_rmse": 3.826595171657862,
+            "rf_test_rmse": 3.722375501602736
+        },
+        {
+            "target": "production_yield_pct",
+            "hybrid_model": "ExtraTrees",
+            "hybrid_test_r2": 0.4867353514675965,
+            "rf_test_r2": 0.5548593648659059,
+            "hybrid_test_mae": 2.864784304857753,
+            "rf_test_mae": 2.631412663083999,
+            "hybrid_test_rmse": 3.94197105786189,
+            "rf_test_rmse": 3.671059093317045
+        },
+        {
+            "target": "energy_consumption_kWh_kg",
+            "hybrid_model": "GradientBoosting",
+            "hybrid_test_r2": 0.8085325027858402,
+            "rf_test_r2": 0.6904804669332654,
+            "hybrid_test_mae": 0.2300576263238545,
+            "rf_test_mae": 0.28087738160838904,
+            "hybrid_test_rmse": 0.2763249219230259,
+            "rf_test_rmse": 0.3513310685339909
+        },
+        {
+            "target": "residual_iron_pct",
+            "hybrid_model": "ExtraTrees",
+            "hybrid_test_r2": 0.6605421393956878,
+            "rf_test_r2": 0.31052193620996793,
+            "hybrid_test_mae": 0.712243317158474,
+            "rf_test_mae": 0.9037755600575739,
+            "hybrid_test_rmse": 0.8238596005550588,
+            "rf_test_rmse": 1.174141663008692
+        }
+    ],
+    "prediction_consistency": {
+        "max_prediction_std": 2.3779308166185603e-14,
+        "mean_prediction_std": 5.120901046884006e-15,
+        "all_predictions_finite": true,
+        "all_predictions_identical": true
+    },
+    "compatibility": {
+        "carbon_purity_pct": {
+            "input_features": 18,
+            "output_shape": [
+                20
+            ],
+            "output_is_finite": true,
+            "prediction_count": 20
+        },
+        "production_yield_pct": {
+            "input_features": 18,
+            "output_shape": [
+                20
+            ],
+            "output_is_finite": true,
+            "prediction_count": 20
+        },
+        "energy_consumption_kWh_kg": {
+            "input_features": 18,
+            "output_shape": [
+                20
+            ],
+            "output_is_finite": true,
+            "prediction_count": 20
+        },
+        "residual_iron_pct": {
+            "input_features": 18,
+            "output_shape": [
+                20
+            ],
+            "output_is_finite": true,
+            "prediction_count": 20
+        }
+    },
+    "synthetic_data_warning": "All models evaluated using synthetic data only."
+}

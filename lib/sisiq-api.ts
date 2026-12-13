@@ -1,4 +1,5 @@
-const API_URL = "http://127.0.0.1:8000";
+const API_URL =
+  process.env.NEXT_PUBLIC_SISIQ_API_URL || "http://127.0.0.1:8000";
 
 export interface MaterialInput {
   precursor_moisture_pct: number;
@@ -15,26 +16,79 @@ export interface MaterialInput {
   heating_rate_C_min: number;
   iron_catalyst_ratio_pct: number;
 
-  fish_species: string;
   atmosphere: string;
   demineralization_method: string;
   purification_method: string;
 }
 
+export interface PredictionValues {
+  carbon_purity_pct: number;
+  production_yield_pct: number;
+  energy_consumption_kWh_kg: number;
+  residual_iron_pct: number;
+}
+
 export interface PredictionResponse {
   project: string;
   model: string;
-  target: string;
-  predicted_carbon_purity_pct: number;
+  model_type: string;
+  predictions: PredictionValues;
   data_status: string;
+  scientific_validation: boolean;
   warning: string;
 }
 
-export async function predictMaterial(
+export interface OptimizationCandidate {
+  graphitization_temp_C: number;
+  graphitization_time_min: number;
+  heating_rate_C_min: number;
+  iron_catalyst_ratio_pct: number;
+
+  carbon_purity_pct: number;
+  production_yield_pct: number;
+  energy_consumption_kWh_kg: number;
+  residual_iron_pct: number;
+
+  weighted_score: number;
+  is_pareto_optimal: boolean;
+}
+
+export interface OptimizationResponse {
+  project: string;
+  model: string;
+  model_type: string;
+  optimization_method: string;
+
+  optimization_targets: string[];
+
+  objective_weights: {
+    carbon_purity_pct: number;
+    production_yield_pct: number;
+    energy_consumption_kWh_kg: number;
+    residual_iron_pct: number;
+  };
+
+  total_candidates: number;
+  pareto_candidate_count: number;
+
+  data_status: string;
+  warning: string;
+
+  best_candidate: OptimizationCandidate;
+  top_candidates: OptimizationCandidate[];
+  pareto_candidates: OptimizationCandidate[];
+}
+
+// ==========================================
+// API REQUEST HANDLER
+// ==========================================
+
+async function apiRequest<T>(
+  endpoint: string,
   input: MaterialInput,
-): Promise<PredictionResponse> {
+): Promise<T> {
   try {
-    const response = await fetch(`${API_URL}/predict`, {
+    const response = await fetch(`${API_URL}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -43,17 +97,44 @@ export async function predictMaterial(
     });
 
     if (!response.ok) {
-      throw new Error(
-        `SISIQ API Error: ${response.status} ${response.statusText}`,
-      );
+      let detail = response.statusText;
+
+      try {
+        const errorData = await response.json();
+        detail = errorData.detail || detail;
+      } catch {
+        // Gunakan statusText jika response error bukan JSON
+      }
+
+      throw new Error(`API Error ${response.status}: ${detail}`);
     }
 
-    return await response.json();
+    return (await response.json()) as T;
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(`Gagal menghubungi SISIQ AI: ${error.message}`);
     }
 
-    throw new Error("Terjadi kesalahan saat menjalankan prediksi.");
+    throw new Error("Terjadi kesalahan saat menghubungi SISIQ AI.");
   }
+}
+
+// ==========================================
+// PREDICTION API
+// ==========================================
+
+export async function predictMaterial(
+  input: MaterialInput,
+): Promise<PredictionResponse> {
+  return apiRequest<PredictionResponse>("/predict", input);
+}
+
+// ==========================================
+// OPTIMIZATION API
+// ==========================================
+
+export async function optimizeMaterial(
+  input: MaterialInput,
+): Promise<OptimizationResponse> {
+  return apiRequest<OptimizationResponse>("/optimize", input);
 }

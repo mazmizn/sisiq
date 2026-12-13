@@ -1,0 +1,260 @@
+{
+    "audit_name": "Optimizer Decision Consistency Audit",
+    "data_status": "synthetic_prototype",
+    "warning": "Predictions are generated from synthetic data. They are not experimentally validated material performance estimates or guaranteed optima.",
+    "candidate_counts": {
+        "original_grid": 108,
+        "fine_search_grid": 875
+    },
+    "original_grid_best": {
+        "rank": 1,
+        "parameters": {
+            "graphitization_temp_C": 800.0,
+            "graphitization_time_min": 120.0,
+            "heating_rate_C_min": 10.0,
+            "iron_catalyst_ratio_pct": 5.0
+        },
+        "predictions": {
+            "carbon_purity_pct": 76.88341845061221,
+            "production_yield_pct": 45.73134040144908,
+            "energy_consumption_kWh_kg": 2.146251532106586,
+            "residual_iron_pct": 1.403388953800998
+        },
+        "weighted_score": 0.6448680273584115,
+        "is_pareto_optimal": true
+    },
+    "fine_search_best": {
+        "rank": 1,
+        "parameters": {
+            "graphitization_temp_C": 850.0,
+            "graphitization_time_min": 120.0,
+            "heating_rate_C_min": 7.5,
+            "iron_catalyst_ratio_pct": 2.5
+        },
+        "predictions": {
+            "carbon_purity_pct": 77.86364469782633,
+            "production_yield_pct": 46.751963558154586,
+            "energy_consumption_kWh_kg": 2.1977190541449625,
+            "residual_iron_pct": 1.0235483171564719
+        },
+        "weighted_score": 0.6963173982296098,
+        "is_pareto_optimal": true
+    },
+    "best_candidate_comparison": {
+        "parameter_changes_fine_minus_original": {
+            "graphitization_temp_C": 50.0,
+            "graphitization_time_min": 0.0,
+            "heating_rate_C_min": -2.5,
+            "iron_catalyst_ratio_pct": -2.5
+        },
+        "prediction_changes_fine_minus_original": {
+            "carbon_purity_pct": 0.9802262472141194,
+            "production_yield_pct": 1.0206231567055042,
+            "energy_consumption_kWh_kg": 0.05146752203837668,
+            "residual_iron_pct": -0.37984063664452616
+        },
+        "score_difference": 0.051449370871198274,
+        "fine_best_exists_in_original_grid": false
+    },
+    "nearest_original_candidate_to_fine_best": {
+        "rank": 1,
+        "parameters": {
+            "graphitization_temp_C": 800.0,
+            "graphitization_time_min": 120.0,
+            "heating_rate_C_min": 10.0,
+            "iron_catalyst_ratio_pct": 5.0
+        },
+        "predictions": {
+            "carbon_purity_pct": 76.88341845061221,
+            "production_yield_pct": 45.73134040144908,
+            "energy_consumption_kWh_kg": 2.146251532106586,
+            "residual_iron_pct": 1.403388953800998
+        },
+        "weighted_score": 0.6448680273584115,
+        "is_pareto_optimal": true,
+        "parameter_distance": 1.1666666666666667
+    },
+    "fine_search_score_gap": {
+        "top_1_score": 0.6963173982296098,
+        "top_2_score": 0.6949749714280908,
+        "top_5_score": 0.6884467582242018,
+        "gap_top_1_to_top_2": 0.00134242680151897,
+        "gap_top_1_to_top_5": 0.007870640005408047
+    },
+    "fine_search_top_10": [
+        {
+            "rank": 1,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 120.0,
+                "heating_rate_C_min": 7.5,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.86364469782633,
+                "production_yield_pct": 46.751963558154586,
+                "energy_consumption_kWh_kg": 2.1977190541449625,
+                "residual_iron_pct": 1.0235483171564719
+            },
+            "weighted_score": 0.6963173982296098,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 2,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 120.0,
+                "heating_rate_C_min": 12.5,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.8381291845796,
+                "production_yield_pct": 46.77800008912073,
+                "energy_consumption_kWh_kg": 2.2049052744419675,
+                "residual_iron_pct": 1.0147167724207742
+            },
+            "weighted_score": 0.6949749714280908,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 3,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 120.0,
+                "heating_rate_C_min": 6.25,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.86342562237284,
+                "production_yield_pct": 46.73878624287632,
+                "energy_consumption_kWh_kg": 2.1945231104086544,
+                "residual_iron_pct": 1.0582801060329796
+            },
+            "weighted_score": 0.6904793102983542,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 4,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 90.0,
+                "heating_rate_C_min": 10.0,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.70188914236515,
+                "production_yield_pct": 46.8264321816588,
+                "energy_consumption_kWh_kg": 2.158233107348781,
+                "residual_iron_pct": 1.0737608475252793
+            },
+            "weighted_score": 0.6884467582242022,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 5,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 90.0,
+                "heating_rate_C_min": 11.25,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.70188914236513,
+                "production_yield_pct": 46.82643218165882,
+                "energy_consumption_kWh_kg": 2.1582331073487806,
+                "residual_iron_pct": 1.0737608475252798
+            },
+            "weighted_score": 0.6884467582242018,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 6,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 90.0,
+                "heating_rate_C_min": 8.75,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.70188914236513,
+                "production_yield_pct": 46.82643218165881,
+                "energy_consumption_kWh_kg": 2.1582331073487806,
+                "residual_iron_pct": 1.0737608475252793
+            },
+            "weighted_score": 0.6884467582242015,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 7,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 90.0,
+                "heating_rate_C_min": 7.5,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.71415977080045,
+                "production_yield_pct": 46.79379217726598,
+                "energy_consumption_kWh_kg": 2.1543648228630663,
+                "residual_iron_pct": 1.0837679228836448
+            },
+            "weighted_score": 0.6874249283392447,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 8,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 120.0,
+                "heating_rate_C_min": 5.0,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.90740379225248,
+                "production_yield_pct": 46.79972729881007,
+                "energy_consumption_kWh_kg": 2.2115975142474698,
+                "residual_iron_pct": 1.083894092747534
+            },
+            "weighted_score": 0.6869423848273358,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 9,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 105.0,
+                "heating_rate_C_min": 11.25,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.70343959291974,
+                "production_yield_pct": 46.812260836357225,
+                "energy_consumption_kWh_kg": 2.1667784422756324,
+                "residual_iron_pct": 1.0696594997061544
+            },
+            "weighted_score": 0.6864599158990091,
+            "is_pareto_optimal": true
+        },
+        {
+            "rank": 10,
+            "parameters": {
+                "graphitization_temp_C": 850.0,
+                "graphitization_time_min": 105.0,
+                "heating_rate_C_min": 10.0,
+                "iron_catalyst_ratio_pct": 2.5
+            },
+            "predictions": {
+                "carbon_purity_pct": 77.70343959291972,
+                "production_yield_pct": 46.81226083635722,
+                "energy_consumption_kWh_kg": 2.1667784422756324,
+                "residual_iron_pct": 1.0696594997061541
+            },
+            "weighted_score": 0.6864599158990078,
+            "is_pareto_optimal": true
+        }
+    ],
+    "interpretation": {
+        "score_comparison_note": "Scores from independently normalized grids are not directly comparable as absolute performance metrics.",
+        "scientific_note": "This audit checks consistency of model-based optimizer decisions, not real-world chemical validity or experimental material quality."
+    }
+}
