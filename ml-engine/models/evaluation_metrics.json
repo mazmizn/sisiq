@@ -1,0 +1,11 @@
+{
+    "model": "RandomForestRegressor",
+    "target": "carbon_purity_pct",
+    "training_samples": 80,
+    "testing_samples": 20,
+    "feature_count": 22,
+    "MAE": 2.793090553379636,
+    "RMSE": 3.191427863688518,
+    "R2": 0.5124629920962438,
+    "dataset_type": "synthetic"
+}
