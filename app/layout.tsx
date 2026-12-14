@@ -1,34 +1,40 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import "./globals.css";
 import { ScalecarbProvider } from "@/components/ScalecarbProvider";
+import { LanguageProvider } from "@/components/LanguageProvider";
 
 export const metadata: Metadata = {
-  title: "SISIQ — Bio-Carbon Intelligence",
+  title: "SISIQ — Advanced Materials",
   description:
-    "Platform riset dan optimasi proses anoda bio-karbon berbasis limbah sisik ikan dengan kecerdasan buatan, prediksi kualitas material, pemantauan batch, dan ketertelusuran digital.",
+    "SISIQ mengeksplorasi pengembangan material bio-karbon dengan perangkat berbantuan AI. Prediksi prototipe memerlukan validasi laboratorium.",
   openGraph: {
-    title: "SISIQ — Bio-Carbon Intelligence",
+    title: "SISIQ — Advanced Materials",
     description:
-      "Platform riset dan optimasi proses anoda bio-karbon berbasis limbah sisik ikan dengan kecerdasan buatan, prediksi kualitas material, pemantauan batch, dan ketertelusuran digital.",
+      "Eksplorasi material bio-karbon berbantuan AI dengan validasi laboratorium sebagai bagian dari proses riset.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "SISIQ — Bio-Carbon Intelligence",
-    description:
-      "Platform riset dan optimasi proses anoda bio-karbon berbasis limbah sisik ikan dengan kecerdasan buatan.",
+    title: "SISIQ — Advanced Materials",
+    description: "Eksplorasi material maju berbantuan AI.",
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const cookieStore = await cookies();
+  const language = cookieStore.get("sisiq-language")?.value === "en" ? "en" : "id";
+
   return (
-    <html lang="id">
+    <html lang={language}>
       <body className="bg-light-background text-light-on-background font-body antialiased">
-        <ScalecarbProvider>{children}</ScalecarbProvider>
+        <LanguageProvider initialLanguage={language}>
+          <ScalecarbProvider>{children}</ScalecarbProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -1,700 +1,524 @@
-'use client';
+"use client";
 
-import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { motion } from 'motion/react';
+import Image from "next/image";
+import Link from "next/link";
 import {
-  BrainCircuit,
-  Sparkles,
-  FlaskConical,
-  BadgeCheck,
-  Leaf,
-  Zap,
-  Cpu,
+  ArrowDown,
   ArrowRight,
-  RefreshCw,
-  AlertCircle,
-} from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
-import {
-  getPredictionHistory,
-  getOptimizationHistory,
-  getRawMaterialHistory,
-  PredictionHistoryItem,
-  OptimizationHistoryItem,
-  RawMaterialHistoryItem,
-} from '@/lib/sisiq-api';
+  Atom,
+  BatteryCharging,
+  BrainCircuit,
+  Droplets,
+  FlaskConical,
+  Leaf,
+  Menu,
+  Microscope,
+  Network,
+  Recycle,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ProductShowcase } from "@/components/ProductShowcase";
+import { SisiqBrand } from "@/components/SisiqBrand";
+import { SisiqWaves } from "@/components/SisiqWaves";
+import { useLanguage } from "@/components/LanguageProvider";
+import { BASE_PATH } from "@/lib/auth-urls";
 
-type DerivedStatus = 'On Target' | 'Needs Validation' | 'Potential Deviation';
+const sectionIds = [
+  "home",
+  "about",
+  "technology",
+  "material",
+  "sustainability",
+  "contact",
+] as const;
 
-interface DashboardBatchRow {
-  id: string;
-  shortId: string;
-  shortCode: string;
-  source: string;
-  tempC: number;
-  timeMin: number;
-  catalystFePct: number;
-  aiScore: number;
-  yieldPct: number;
-  energyKwhPerKg: number;
-  status: DerivedStatus;
-}
+const aboutIcons = [Recycle, FlaskConical, BrainCircuit, Leaf];
+const technologyIcons = [FlaskConical, Sparkles, Atom];
+const sustainabilityIcons = [Recycle, Droplets, Microscope, Network];
 
-function deriveBatchStatus(score: number): DerivedStatus {
-  if (score >= 82) return 'On Target';
-  if (score >= 70) return 'Needs Validation';
-  return 'Potential Deviation';
-}
+export default function CorporateHomePage() {
+  const { text } = useLanguage();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("home");
+  const shouldReduceMotion = useReducedMotion();
 
-function getStatusBadgeClasses(status: DerivedStatus) {
-  switch (status) {
-    case 'On Target':
-      return 'bg-success-container text-on-success-container';
-    case 'Needs Validation':
-      return 'bg-warning-container text-on-warning-container';
-    case 'Potential Deviation':
-      return 'bg-light-error-container text-light-on-error-container';
-  }
-}
+  const navigation = [
+    { href: "#home", label: text.navHome },
+    { href: "#about", label: text.navAbout },
+    { href: "#technology", label: text.navTechnology },
+    { href: "#material", label: text.navMaterials },
+    { href: "#sustainability", label: text.navSustainability },
+    { href: "#contact", label: text.navContact },
+  ];
 
-function mapPredictionToRow(item: PredictionHistoryItem, index: number): DashboardBatchRow {
-  const input = item.input_data || {};
-  const pred = item.predictions || {};
-  const score = Number(pred.carbon_purity_pct ?? 0);
-  const yieldPct = Number(pred.yield_pct ?? 0);
-  const energy = Number(pred.energy_kwh_per_kg ?? 0);
-
-  return {
-    id: item.id,
-    shortId: `PRED-${String(item.id).slice(0, 6).toUpperCase() || index + 1}`,
-    shortCode: `P-${String(item.id).slice(0, 4).toUpperCase() || index + 1}`,
-    source: String(input.raw_material_source ?? 'Sisik Ikan (Prototipe)'),
-    tempC: Number(input.temperature_c ?? 0),
-    timeMin: Number(input.time_min ?? 0),
-    catalystFePct: Number(input.fe_catalyst_pct ?? 0),
-    aiScore: score,
-    yieldPct,
-    energyKwhPerKg: energy,
-    status: deriveBatchStatus(score),
-  };
-}
-
-export default function DashboardOverviewPage() {
-  const router = useRouter();
-  const [predictionItems, setPredictionItems] = useState<PredictionHistoryItem[]>([]);
-  const [optimizationItems, setOptimizationItems] = useState<OptimizationHistoryItem[]>([]);
-  const [rawMaterialItems, setRawMaterialItems] = useState<RawMaterialHistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const [hoveredQualityIdx, setHoveredQualityIdx] = useState<number | null>(null);
-  const [hoveredYieldIdx, setHoveredYieldIdx] = useState<number | null>(null);
-  const [hoveredEnergyIdx, setHoveredEnergyIdx] = useState<number | null>(null);
-
-  const loadDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [predRes, optRes, rawRes] = await Promise.all([
-        getPredictionHistory(50),
-        getOptimizationHistory(50),
-        getRawMaterialHistory(50),
-      ]);
-      setPredictionItems(predRes.items ?? []);
-      setOptimizationItems(optRes.items ?? []);
-      setRawMaterialItems(rawRes.items ?? []);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memuat data dashboard dari backend.'
-      );
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    const updateScrollState = () => setIsScrolled(window.scrollY > 8);
+    updateScrollState();
+    window.addEventListener("scroll", updateScrollState, { passive: true });
+    return () => window.removeEventListener("scroll", updateScrollState);
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadDashboardData();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [loadDashboardData]);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleSections = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visibleSections[0]) {
+          setActiveSection(visibleSections[0].target.id);
+        }
+      },
+      { rootMargin: "-18% 0px -65% 0px", threshold: [0.1, 0.25, 0.5] },
+    );
+    sectionIds.forEach((id) => {
+      const section = document.getElementById(id);
+      if (section) observer.observe(section);
+    });
+    return () => observer.disconnect();
+  }, []);
 
-  const batches = predictionItems.map(mapPredictionToRow);
-  const trendBatches = [...batches].slice(0, 6).reverse();
-
-  const totalExperiments =
-    predictionItems.length + optimizationItems.length + rawMaterialItems.length;
-
-  const avgScore =
-    batches.length > 0
-      ? (batches.reduce((acc, b) => acc + b.aiScore, 0) / batches.length).toFixed(1)
-      : '—';
-  const avgYield =
-    batches.length > 0
-      ? `${(batches.reduce((acc, b) => acc + b.yieldPct, 0) / batches.length).toFixed(1)}%`
-      : '—';
-  const avgEnergy =
-    batches.length > 0
-      ? (batches.reduce((acc, b) => acc + b.energyKwhPerKg, 0) / batches.length).toFixed(1)
-      : '—';
-
-  const latestModel =
-    optimizationItems[0]?.model ||
-    predictionItems[0]?.model ||
-    'Hybrid Final Model';
-
-  // Chart coordinate mappers
-  const xCoords = [36, 90, 144, 198, 252, 300];
-  const barXCoords = [42, 86, 130, 174, 218, 262];
-
-  const qualityPoints = trendBatches.map((b, i) => {
-    const x = xCoords[i] ?? 300;
-    const clamped = Math.max(68, Math.min(92, b.aiScore));
-    const y = Math.round(100 - ((clamped - 70) / 20) * 80);
-    return { x, y, batch: b };
-  });
-
-  const yieldBars = trendBatches.map((b, i) => {
-    const x = barXCoords[i] ?? 262;
-    const clamped = Math.max(26, Math.min(36, b.yieldPct));
-    const y = Math.round(110 - ((clamped - 26) / 8) * 80);
-    const height = Math.max(12, 110 - y);
-    return { x, y, height, batch: b };
-  });
-
-  const energyPoints = trendBatches.map((b, i) => {
-    const x = xCoords[i] ?? 300;
-    const clamped = Math.max(12, Math.min(18, b.energyKwhPerKg));
-    const y = Math.round(105 - ((clamped - 12) / 6) * 80);
-    return { x, y, batch: b };
-  });
-
-  const handleRowClick = (_batchId?: string) => {
-    router.push('/quality-prediction');
-  };
+  const closeMenu = () => setMenuOpen(false);
 
   return (
-    <AppShell
-      title="Ringkasan Dashboard"
-      subtitle="Pemantauan pengembangan & optimasi proses bio-karbon sisik ikan"
-      statusText="Prototipe Sintetis (Supabase)"
-    >
-      {/* Prominent AI Insight Card */}
-      <motion.article
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="bg-light-surface rounded-md border border-light-primary p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
+    <div className="corporate-page">
+      <header
+        className={`site-navbar sticky top-0 z-50 border-b border-sisiq-slate-200/80 backdrop-blur-lg ${
+          isScrolled ? "bg-white/98 shadow-sm shadow-sisiq-navy-950/10" : "bg-white/95"
+        }`}
       >
-        <div className="flex items-start gap-4">
-          <span className="inline-flex items-center justify-center w-11 h-11 rounded bg-light-primary-container text-light-on-primary-container shrink-0">
-            <BrainCircuit className="w-6 h-6" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-title text-base font-semibold text-navy">
-                Wawasan Sistem Pendukung Keputusan AI
-              </h2>
-              <span className="px-2.5 py-0.5 rounded bg-warning-container text-on-warning-container font-label text-[11px] font-semibold">
-                Perlu Validasi Lab
-              </span>
-            </div>
-            <p className="font-body text-sm text-light-on-surface max-w-3xl text-pretty leading-relaxed">
-              &ldquo;AI menemukan kombinasi parameter yang berpotensi meningkatkan kualitas material sekaligus mengurangi konsumsi energi. Rekomendasi perlu divalidasi melalui eksperimen laboratorium.&rdquo;
-            </p>
-          </div>
-        </div>
-        <div className="shrink-0">
-          <Link
-            href="/ai-optimization"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-150 whitespace-nowrap"
-          >
-            <Sparkles className="w-[18px] h-[18px]" />
-            <span className="font-label text-sm font-semibold">Mulai Optimasi AI</span>
+        <div className="mx-auto flex min-h-12 max-w-[1440px] items-center justify-between gap-5 px-4 sm:px-6">
+          <Link href="#home" aria-label="SISIQ home" onClick={closeMenu}>
+            <SisiqBrand compact />
           </Link>
-        </div>
-      </motion.article>
 
-      {/* Status / Error / Loading Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="bg-light-error-container text-light-on-error-container rounded-md border border-light-error p-4 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <p className="font-body text-sm">{error}</p>
+          <nav className="hidden items-center gap-5 xl:flex" aria-label="Main navigation">
+            {navigation.map((item) => {
+              const isActive = activeSection === item.href.slice(1);
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "location" : undefined}
+                  className={`relative whitespace-nowrap text-[11px] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sisiq-blue-700 ${
+                    isActive
+                      ? "font-semibold text-sisiq-blue-700"
+                      : "font-medium text-sisiq-slate-600 hover:text-sisiq-blue-700"
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div className="hidden items-center gap-3 xl:flex">
+            <LanguageSwitcher />
+            <Link
+              href="/login"
+              className="inline-flex min-h-8 items-center gap-2 rounded-full bg-sisiq-blue-700 px-4 text-[11px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-sisiq-blue-800 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sisiq-blue-700 active:translate-y-0"
+            >
+              {text.signIn}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </div>
+
           <button
             type="button"
-            onClick={loadDashboardData}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface text-navy font-label text-xs font-semibold hover:bg-light-surface-container transition-colors"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-sisiq-slate-200 text-sisiq-navy-950 transition-colors hover:bg-sisiq-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sisiq-blue-700 xl:hidden"
+            aria-label={menuOpen ? text.closeMenu : text.mobileMenu}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Coba Lagi
+            {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
         </div>
-      )}
 
-      {/* 5 KPI Metric Cards */}
-      <section
-        aria-label="Metrik Utama Pengembangan Material"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 items-stretch"
-      >
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-4 flex flex-col justify-between gap-2 h-full">
-          <header className="flex flex-col gap-1">
-            <FlaskConical className="w-[18px] h-[18px] text-light-primary" />
-            <h3 className="font-label text-[11px] font-semibold text-light-on-surface-variant tracking-wide">
-              Total Batch Eksperimen
-            </h3>
-          </header>
-          <div className="flex flex-col gap-1">
-            <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {loading ? '...' : totalExperiments}
-            </p>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              {predictionItems.length} prediksi · {optimizationItems.length} optimasi · {rawMaterialItems.length} bahan baku
-            </p>
-          </div>
-        </article>
-
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-4 flex flex-col justify-between gap-2 h-full">
-          <header className="flex flex-col gap-1">
-            <BadgeCheck className="w-[18px] h-[18px] text-light-primary" />
-            <h3 className="font-label text-[11px] font-semibold text-light-on-surface-variant tracking-wide">
-              Rata-rata Skor Kualitas
-            </h3>
-          </header>
-          <div className="flex flex-col gap-1">
-            <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {loading ? '...' : avgScore}
-            </p>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              Rata-rata carbon purity (synthetic_prototype)
-            </p>
-          </div>
-        </article>
-
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-4 flex flex-col justify-between gap-2 h-full">
-          <header className="flex flex-col gap-1">
-            <Leaf className="w-[18px] h-[18px] text-light-primary" />
-            <h3 className="font-label text-[11px] font-semibold text-light-on-surface-variant tracking-wide">
-              Rata-rata Rendemen
-            </h3>
-          </header>
-          <div className="flex flex-col gap-1">
-            <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {loading ? '...' : avgYield}
-            </p>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              Dari {batches.length} riwayat prediksi
-            </p>
-          </div>
-        </article>
-
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-4 flex flex-col justify-between gap-2 h-full">
-          <header className="flex flex-col gap-1">
-            <Zap className="w-[18px] h-[18px] text-light-primary" />
-            <h3 className="font-label text-[11px] font-semibold text-light-on-surface-variant tracking-wide">
-              Estimasi Energi / kg
-            </h3>
-          </header>
-          <div className="flex flex-col gap-1">
-            <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {loading ? '...' : avgEnergy}
-            </p>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              kWh/kg (synthetic_prototype)
-            </p>
-          </div>
-        </article>
-
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-4 flex flex-col justify-between gap-2 h-full">
-          <header className="flex flex-col gap-1">
-            <Cpu className="w-[18px] h-[18px] text-light-primary" />
-            <h3 className="font-label text-[11px] font-semibold text-light-on-surface-variant tracking-wide">
-              Status Optimasi AI
-            </h3>
-          </header>
-          <div className="flex flex-col gap-2">
-            <span
-              role="status"
-              className="inline-flex items-center self-start px-2.5 py-1 rounded bg-warning-container text-on-warning-container font-label text-[11px] font-semibold"
-            >
-              {optimizationItems.length > 0 ? 'Tersedia (Belum Validasi Lab)' : 'Belum Ada Optimasi'}
-            </span>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              {latestModel} · {optimizationItems.length} riwayat
-            </p>
-          </div>
-        </article>
-      </section>
-
-      {/* 3 Visualizations Grid */}
-      <section
-        aria-label="Grafik Tren Material dan Proses"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch"
-      >
-        {/* Chart 1: Material Quality Trend */}
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4 h-full">
-          <header className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="font-title text-base font-semibold text-navy">
-                Tren Kualitas Material
-              </h3>
-              <p className="font-body text-xs text-light-on-surface-variant">
-                Skor komposit grafitisasi (6 batch terakhir)
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-success bg-success-container px-2 py-0.5 rounded shrink-0 tabular-nums">
-              +7.8 pts
-            </span>
-          </header>
-
-          <div className="w-full relative">
-            <svg
-              viewBox="0 0 320 150"
-              className="w-full h-36"
-              role="img"
-              aria-label="Grafik tren kualitas material"
-            >
-              <line x1="28" y1="20" x2="305" y2="20" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <line x1="28" y1="60" x2="305" y2="60" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <line x1="28" y1="100" x2="305" y2="100" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <text x="4" y="24" fill="#64748B" fontSize="10" fontFamily="monospace">90</text>
-              <text x="4" y="64" fill="#64748B" fontSize="10" fontFamily="monospace">80</text>
-              <text x="4" y="104" fill="#64748B" fontSize="10" fontFamily="monospace">70</text>
-
-              <polygon
-                points={`${qualityPoints.map((p) => `${p.x},${p.y}`).join(' ')} ${
-                  qualityPoints[qualityPoints.length - 1]?.x ?? 300
-                },120 ${qualityPoints[0]?.x ?? 36},120`}
-                fill="#DCFCE7"
-                opacity="0.7"
-              />
-              <polyline
-                points={qualityPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-                fill="none"
-                stroke="#14532D"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {qualityPoints.map((pt, idx) => {
-                const isLast = idx === qualityPoints.length - 1;
-                const isHovered = hoveredQualityIdx === idx;
-                return (
-                  <g
-                    key={pt.batch.id}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredQualityIdx(idx)}
-                    onMouseLeave={() => setHoveredQualityIdx(null)}
-                    onClick={() => handleRowClick(pt.batch.id)}
-                  >
-                    <circle cx={pt.x} cy={pt.y} r="12" fill="transparent" />
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isLast || isHovered ? 4.5 : 3.5}
-                      fill={isLast ? '#0F2942' : '#14532D'}
-                      stroke={isLast || isHovered ? '#FFFFFF' : 'none'}
-                      strokeWidth="1.5"
-                    />
-                    <text
-                      x={pt.x - 10}
-                      y="138"
-                      fill={isLast ? '#0F2942' : '#64748B'}
-                      fontSize="9"
-                      fontWeight={isLast ? '700' : '400'}
-                      fontFamily="monospace"
-                    >
-                      {pt.batch.shortCode}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-            {hoveredQualityIdx !== null && qualityPoints[hoveredQualityIdx] && (
-              <div className="mt-1 px-2.5 py-1.5 rounded bg-navy text-on-navy text-xs font-mono flex items-center justify-between">
-                <span>{qualityPoints[hoveredQualityIdx].batch.id}</span>
-                <span className="tabular-nums">
-                  Skor AI: {qualityPoints[hoveredQualityIdx].batch.aiScore.toFixed(1)} / 100
-                </span>
-              </div>
-            )}
-          </div>
-        </article>
-
-        {/* Chart 2: Production Yield Trend */}
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4 h-full">
-          <header className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="font-title text-base font-semibold text-navy">
-                Tren Rendemen Produksi
-              </h3>
-              <p className="font-body text-xs text-light-on-surface-variant">
-                Persentase massa bio-karbon akhir (%)
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-navy bg-light-secondary-container px-2 py-0.5 rounded shrink-0">
-              Target 34%
-            </span>
-          </header>
-
-          <div className="w-full relative">
-            <svg
-              viewBox="0 0 320 150"
-              className="w-full h-36"
-              role="img"
-              aria-label="Grafik tren rendemen produksi"
-            >
-              <line x1="28" y1="30" x2="305" y2="30" stroke="#15803D" strokeDasharray="4 3" />
-              <line x1="28" y1="70" x2="305" y2="70" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <line x1="28" y1="110" x2="305" y2="110" stroke="#E2E8F0" />
-              <text x="4" y="34" fill="#15803D" fontSize="10" fontFamily="monospace">34%</text>
-              <text x="4" y="74" fill="#64748B" fontSize="10" fontFamily="monospace">30%</text>
-              <text x="4" y="114" fill="#64748B" fontSize="10" fontFamily="monospace">26%</text>
-
-              {yieldBars.map((bar, idx) => {
-                const isLast = idx === yieldBars.length - 1;
-                const isHovered = hoveredYieldIdx === idx;
-                const fill = isLast
-                  ? '#14532D'
-                  : bar.batch.yieldPct >= 32
-                  ? '#2E6A41'
-                  : '#CBD5E1';
-                return (
-                  <g
-                    key={bar.batch.id}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredYieldIdx(idx)}
-                    onMouseLeave={() => setHoveredYieldIdx(null)}
-                    onClick={() => handleRowClick(bar.batch.id)}
-                  >
-                    <rect
-                      x={bar.x}
-                      y={bar.y}
-                      width="24"
-                      height={bar.height}
-                      rx="4"
-                      fill={isHovered ? '#0F2942' : fill}
-                    />
-                    <text
-                      x={bar.x + 2}
-                      y="132"
-                      fill={isLast ? '#0F2942' : '#64748B'}
-                      fontSize="9"
-                      fontWeight={isLast ? '700' : '400'}
-                      fontFamily="monospace"
-                    >
-                      {bar.batch.shortCode}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-            {hoveredYieldIdx !== null && yieldBars[hoveredYieldIdx] && (
-              <div className="mt-1 px-2.5 py-1.5 rounded bg-navy text-on-navy text-xs font-mono flex items-center justify-between">
-                <span>{yieldBars[hoveredYieldIdx].batch.id}</span>
-                <span className="tabular-nums">
-                  Rendemen: {yieldBars[hoveredYieldIdx].batch.yieldPct.toFixed(1)}%
-                </span>
-              </div>
-            )}
-          </div>
-        </article>
-
-        {/* Chart 3: Energy Consumption */}
-        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4 h-full">
-          <header className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="font-title text-base font-semibold text-navy">
-                Konsumsi Energi Proses
-              </h3>
-              <p className="font-body text-xs text-light-on-surface-variant">
-                Estimasi kebutuhan listrik (kWh/kg)
-              </p>
-            </div>
-            <span className="font-mono text-[11px] text-success bg-success-container px-2 py-0.5 rounded shrink-0 tabular-nums">
-              -14.5%
-            </span>
-          </header>
-
-          <div className="w-full relative">
-            <svg
-              viewBox="0 0 320 150"
-              className="w-full h-36"
-              role="img"
-              aria-label="Grafik konsumsi energi per kg"
-            >
-              <line x1="28" y1="25" x2="305" y2="25" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <line x1="28" y1="65" x2="305" y2="65" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <line x1="28" y1="105" x2="305" y2="105" stroke="#E2E8F0" strokeDasharray="3 3" />
-              <text x="4" y="29" fill="#64748B" fontSize="10" fontFamily="monospace">18</text>
-              <text x="4" y="69" fill="#64748B" fontSize="10" fontFamily="monospace">15</text>
-              <text x="4" y="109" fill="#64748B" fontSize="10" fontFamily="monospace">12</text>
-
-              <polyline
-                points={energyPoints.map((p) => `${p.x},${p.y}`).join(' ')}
-                fill="none"
-                stroke="#0F2942"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {energyPoints.map((pt, idx) => {
-                const isLast = idx === energyPoints.length - 1;
-                const isHovered = hoveredEnergyIdx === idx;
-                return (
-                  <g
-                    key={pt.batch.id}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredEnergyIdx(idx)}
-                    onMouseLeave={() => setHoveredEnergyIdx(null)}
-                    onClick={() => handleRowClick(pt.batch.id)}
-                  >
-                    <circle cx={pt.x} cy={pt.y} r="12" fill="transparent" />
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isLast || isHovered ? 4.5 : 3.5}
-                      fill={isLast ? '#14532D' : '#0F2942'}
-                      stroke={isLast || isHovered ? '#FFFFFF' : 'none'}
-                      strokeWidth="1.5"
-                    />
-                    <text
-                      x={pt.x - 10}
-                      y="138"
-                      fill={isLast ? '#14532D' : '#64748B'}
-                      fontSize="9"
-                      fontWeight={isLast ? '700' : '400'}
-                      fontFamily="monospace"
-                    >
-                      {pt.batch.shortCode}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-            {hoveredEnergyIdx !== null && energyPoints[hoveredEnergyIdx] && (
-              <div className="mt-1 px-2.5 py-1.5 rounded bg-navy text-on-navy text-xs font-mono flex items-center justify-between">
-                <span>{energyPoints[hoveredEnergyIdx].batch.id}</span>
-                <span className="tabular-nums">
-                  Energi: {energyPoints[hoveredEnergyIdx].batch.energyKwhPerKg.toFixed(1)} kWh/kg
-                </span>
-              </div>
-            )}
-          </div>
-        </article>
-      </section>
-
-      {/* Recent Experiment History Table */}
-      <section className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-headline text-lg font-semibold text-navy">
-              Riwayat Eksperimen Terbaru
-            </h2>
-            <p className="font-body text-xs text-light-on-surface-variant">
-              Ringkasan batch simulasi dan hasil verifikasi laboratorium awal
-            </p>
-          </div>
-          <Link
-            href="/batch-monitoring"
-            className="font-label text-xs font-semibold text-light-primary hover:underline flex items-center gap-1 whitespace-nowrap"
+        {menuOpen && (
+          <nav
+            className="absolute inset-x-0 top-full flex flex-col gap-1 border-b border-sisiq-slate-200 bg-white px-4 py-4 shadow-lg xl:hidden"
+            aria-label={text.mobileMenu}
           >
-            <span>Lihat Semua Batch</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </header>
+            {navigation.map((item) => {
+              const isActive = activeSection === item.href.slice(1);
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={closeMenu}
+                  aria-current={isActive ? "location" : undefined}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200 ${
+                    isActive
+                      ? "bg-sisiq-blue-700/5 text-sisiq-blue-700"
+                      : "text-sisiq-slate-800 hover:bg-sisiq-slate-100"
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+            <div className="mt-2 flex items-center justify-between gap-4 border-t border-sisiq-slate-200 pt-3">
+              <LanguageSwitcher />
+              <Link
+                href="/login"
+                onClick={closeMenu}
+                className="rounded-full bg-sisiq-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-sisiq-blue-800 active:scale-[0.98]"
+              >
+                {text.signIn}
+              </Link>
+            </div>
+          </nav>
+        )}
+      </header>
 
-        <div className="overflow-x-auto rounded border border-light-outline-variant">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Batch ID
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Sumber Sisik Ikan
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Parameter Grafitisasi
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Skor Prediksi AI
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Rendemen
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-xs font-semibold text-navy">
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant bg-light-surface">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center font-body text-sm text-light-on-surface-variant">
-                    Memuat riwayat prediksi dari Supabase...
-                  </td>
-                </tr>
-              ) : batches.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center font-body text-sm text-light-on-surface-variant">
-                    Belum ada riwayat prediksi di database. Jalankan Quality Prediction untuk mulai mencatat data.
-                  </td>
-                </tr>
-              ) : (
-                batches.slice(0, 4).map((batch) => (
-                  <tr
-                    key={batch.id}
-                    onClick={() => handleRowClick()}
-                    className="hover:bg-light-surface-container-low transition-colors duration-150 cursor-pointer"
-                  >
-                    <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
-                      {batch.shortId}
-                    </td>
-                    <td className="px-4 py-3 font-body text-sm text-light-on-surface">
-                      {batch.source}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[13px] text-light-on-surface-variant tabular-nums whitespace-nowrap">
-                      {batch.tempC}°C · {batch.timeMin} mnt · Fe {batch.catalystFePct}%
-                    </td>
-                    <td
-                      className={`px-4 py-3 font-mono text-[13px] tabular-nums whitespace-nowrap ${
-                        batch.status === 'On Target'
-                          ? 'text-light-primary'
-                          : batch.status === 'Potential Deviation'
-                          ? 'text-light-on-error-container'
-                          : 'text-navy'
-                      }`}
+      <main>
+        <section
+          id="home"
+          className="hero-wave relative isolate scroll-mt-12 overflow-hidden text-white"
+        >
+          <SisiqWaves variant="hero" className="z-0" />
+          <div className="relative z-10 mx-auto grid min-h-[410px] max-w-[1440px] items-center gap-7 px-4 py-10 sm:px-6 md:grid-cols-[1.2fr_0.8fr] md:gap-6 md:py-12">
+            <motion.div
+              className="relative z-10 max-w-2xl"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.65,
+                ease: "easeOut",
+              }}
+            >
+              <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-sisiq-cyan-400/80 bg-sisiq-navy-950/45 px-3 py-1.5 text-[9px] font-semibold tracking-[0.2em] text-white sm:text-[10px]">
+                <span className="h-1.5 w-1.5 rounded-full bg-sisiq-cyan-400" />
+                {text.heroEyebrow}
+              </p>
+              <h1 className="max-w-[620px] text-[32px] font-semibold leading-[1.12] tracking-tight sm:text-4xl xl:text-[46px]">
+                {text.heroTitle}
+              </h1>
+              <p className="mt-4 max-w-[640px] text-[11px] leading-[1.7] text-white/90 sm:text-xs">
+                {text.heroDescription}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                <a
+                  href="#technology"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-sisiq-cyan-400 px-4 text-[10px] font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-sisiq-cyan-400/15 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:translate-y-0"
+                >
+                  {text.heroPrimary}
+                  <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                </a>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full bg-sisiq-slate-50 px-4 text-[10px] font-semibold text-sisiq-navy-950 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:translate-y-0"
+                >
+                  <Sparkles className="h-3 w-3 text-sisiq-blue-700" aria-hidden="true" />
+                  {text.heroSecondary}
+                </Link>
+              </div>
+              <p className="mt-4 inline-flex max-w-full rounded-full bg-sisiq-navy-950/45 px-3 py-1.5 font-mono text-[8px] leading-4 text-white/90 sm:text-[9px]">
+                {text.heroNote}
+              </p>
+            </motion.div>
+
+            <motion.div
+              className="mx-auto w-full max-w-[390px]"
+              initial={{ opacity: 0, scale: 0.97, x: 14 }}
+              animate={{ opacity: 1, scale: 1, x: 0 }}
+              transition={{
+                duration: shouldReduceMotion ? 0 : 0.72,
+                delay: shouldReduceMotion ? 0 : 0.12,
+                ease: "easeOut",
+              }}
+            >
+              <ProductShowcase
+                title={text.heroProductTitle}
+                description={text.heroProductDescription}
+                stage={text.stageBadge}
+                imageAlt={text.productImageAlt}
+              />
+            </motion.div>
+          </div>
+        </section>
+
+        <section id="about" className="scroll-mt-14 bg-white px-4 py-12 sm:px-6 lg:py-16">
+          <div className="mx-auto grid max-w-[1440px] items-center gap-7 md:grid-cols-[1fr_1fr] md:gap-5 xl:gap-8">
+            <Reveal reduced={shouldReduceMotion}>
+              <div className="relative aspect-[1.48] overflow-hidden rounded-xl border border-sisiq-blue-700/15 bg-sisiq-slate-100 p-1 shadow-sm">
+                <Image
+                  src={`${BASE_PATH}/sisiq-research-placeholder.svg`}
+                  alt={text.researchImageAlt}
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  className="rounded-lg object-cover"
+                />
+              </div>
+            </Reveal>
+
+            <Reveal reduced={shouldReduceMotion}>
+              <p className="text-[9px] font-semibold tracking-[0.2em] text-sisiq-blue-700">
+                {text.aboutEyebrow}
+              </p>
+              <h2 className="mt-2 max-w-xl text-[24px] font-semibold leading-[1.15] tracking-tight text-sisiq-navy-950 sm:text-[28px]">
+                {text.aboutTitle}
+              </h2>
+              <p className="mt-2.5 text-[10px] leading-[1.65] text-sisiq-slate-600 sm:text-[11px]">
+                {text.aboutDescription}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {text.aboutItems.map((item, index) => {
+                  const Icon = aboutIcons[index];
+                  return (
+                    <Reveal
+                      key={item.title}
+                      className="h-full"
+                      reduced={shouldReduceMotion}
+                      delay={index * 0.06}
                     >
-                      {batch.aiScore.toFixed(1)} / 100
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
-                      {batch.yieldPct.toFixed(1)}%
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex px-2.5 py-1 rounded font-label text-[11px] font-semibold ${getStatusBadgeClasses(
-                          batch.status
-                        )}`}
-                      >
-                        {batch.status}
+                      <article className="h-full min-h-[86px] rounded-lg border border-sisiq-blue-700/10 bg-[#E5F4FF] p-2.5 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-sisiq-blue-700/30 hover:shadow-md">
+                        <Icon className="h-3.5 w-3.5 text-sisiq-blue-700" aria-hidden="true" />
+                        <h3 className="mt-1 text-[9px] font-semibold leading-4 text-sisiq-navy-950 sm:text-[10px]">
+                          {item.title}
+                        </h3>
+                        <p className="mt-0.5 text-[8px] leading-[1.45] text-sisiq-slate-600 sm:text-[9px]">
+                          {item.description}
+                        </p>
+                      </article>
+                    </Reveal>
+                  );
+                })}
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        <section
+          id="technology"
+          className="scroll-mt-14 bg-[#E7F5FF] px-4 py-12 sm:px-6 lg:py-16"
+        >
+          <div className="mx-auto max-w-[1440px]">
+            <Reveal className="max-w-2xl" reduced={shouldReduceMotion}>
+              <p className="text-[9px] font-semibold tracking-[0.2em] text-sisiq-blue-700">
+                {text.technologyEyebrow}
+              </p>
+              <h2 className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-sisiq-navy-950 sm:text-[28px]">
+                {text.technologyTitle}
+              </h2>
+              <p className="mt-2 max-w-2xl text-[10px] leading-[1.6] text-sisiq-slate-600 sm:text-[11px]">
+                {text.technologyDescription}
+              </p>
+            </Reveal>
+
+            <div className="mt-6 grid gap-3 md:grid-cols-3">
+              {text.technologyCards.map((item, index) => {
+                const Icon = technologyIcons[index];
+                return (
+                  <Reveal
+                    key={item.title}
+                    className="h-full"
+                    reduced={shouldReduceMotion}
+                    delay={index * 0.08}
+                  >
+                    <article className="flex h-full min-h-[160px] flex-col rounded-xl border border-sisiq-blue-700/15 bg-white p-4 shadow-[0_3px_12px_rgba(8,38,74,0.04)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-sisiq-blue-700/30 hover:shadow-lg">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#E3F3FF] text-sisiq-blue-700">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
                       </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                      <h3 className="mt-2.5 text-[13px] font-semibold text-sisiq-navy-950">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1 flex-1 text-[9px] leading-[1.55] text-sisiq-slate-600 sm:text-[10px]">
+                        {item.description}
+                      </p>
+                      <p className="mt-3 font-mono text-[8px] tracking-wide text-sisiq-blue-700">
+                        {item.technicalLabel}
+                      </p>
+                    </article>
+                  </Reveal>
+                );
+              })}
+            </div>
+
+            <Link
+              href="/login"
+              className="mt-5 inline-flex min-h-8 items-center gap-2 rounded-full bg-sisiq-blue-700 px-4 text-[9px] font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-sisiq-blue-800 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sisiq-blue-700 active:translate-y-0"
+            >
+              {text.technologyCta}
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+
+        <section
+          id="material"
+          className="scroll-mt-14 material-section relative isolate overflow-hidden px-4 py-12 text-white sm:px-6 lg:py-16"
+        >
+          <div className="mx-auto grid max-w-[1440px] items-center gap-7 md:grid-cols-[1fr_1fr] md:gap-8">
+            <Reveal reduced={shouldReduceMotion}>
+              <p className="text-[9px] font-semibold tracking-[0.2em] text-sisiq-cyan-400">
+                {text.materialsEyebrow}
+              </p>
+              <h2 className="mt-2 text-[24px] font-semibold leading-tight tracking-tight sm:text-[28px]">
+                {text.materialsTitle}
+              </h2>
+              <p className="mt-2.5 max-w-xl text-[10px] leading-[1.65] text-white/90 sm:text-[11px]">
+                {text.materialsDescription}
+              </p>
+              <ul className="mt-4 space-y-2">
+                {text.materialCharacteristics.map((characteristic) => (
+                  <li
+                    key={characteristic}
+                    className="flex items-start gap-2 text-[9px] leading-[1.45] text-white/95 sm:text-[10px]"
+                  >
+                    <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-sisiq-cyan-400" aria-hidden="true" />
+                    <span>{characteristic}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 rounded-lg border border-sisiq-cyan-400/70 bg-sisiq-navy-950/35 p-3 text-[8px] leading-[1.5] text-white/90 sm:text-[9px]">
+                {text.materialsResearchNotice}
+              </p>
+            </Reveal>
+
+            <Reveal reduced={shouldReduceMotion}>
+              <ProductShowcase
+                title={text.heroProductTitle}
+                description={text.heroProductDescription}
+                stage={text.stageBadge}
+                imageAlt={text.productImageAlt}
+                variant="material"
+              />
+            </Reveal>
+          </div>
+        </section>
+
+        <section
+          id="sustainability"
+          className="scroll-mt-14 bg-white px-4 py-12 sm:px-6 lg:py-16"
+        >
+          <div className="mx-auto max-w-[1440px]">
+            <Reveal reduced={shouldReduceMotion}>
+              <p className="text-[9px] font-semibold tracking-[0.2em] text-sisiq-blue-700">
+                {text.sustainabilityEyebrow}
+              </p>
+              <h2 className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-sisiq-navy-950 sm:text-[28px]">
+                {text.sustainabilityTitle}
+              </h2>
+              <p className="mt-2 max-w-3xl text-[10px] leading-[1.6] text-sisiq-slate-600 sm:text-[11px]">
+                {text.sustainabilityDescription}
+              </p>
+            </Reveal>
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2 md:grid-cols-4">
+              {text.sustainabilityCards.map((item, index) => {
+                const Icon = sustainabilityIcons[index];
+                return (
+                  <Reveal
+                    key={item.title}
+                    className="h-full"
+                    reduced={shouldReduceMotion}
+                    delay={index * 0.06}
+                  >
+                    <article className="h-full min-h-[116px] rounded-xl border border-sisiq-blue-700/10 bg-[#E7F5FF] p-3 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-sisiq-blue-700/30 hover:shadow-md">
+                      <Icon className="h-3.5 w-3.5 text-sisiq-blue-700" aria-hidden="true" />
+                      <h3 className="mt-2 text-[10px] font-semibold leading-4 text-sisiq-navy-950">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1 text-[8px] leading-[1.5] text-sisiq-slate-600 sm:text-[9px]">
+                        {item.description}
+                      </p>
+                    </article>
+                  </Reveal>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-[#E7F5FF] px-4 py-10 sm:px-6 lg:py-12">
+          <Reveal className="mx-auto max-w-[1440px]" reduced={shouldReduceMotion}>
+            <div className="cta-panel flex flex-col items-start justify-between gap-5 rounded-2xl px-6 py-7 text-white shadow-[0_8px_24px_rgba(8,38,74,0.16)] sm:px-8 sm:py-8 md:flex-row md:items-center">
+              <div className="max-w-2xl">
+                <p className="text-[9px] font-semibold tracking-[0.2em] text-sisiq-cyan-400">
+                  {text.ctaEyebrow}
+                </p>
+                <h2 className="mt-2 text-[22px] font-semibold leading-tight tracking-tight sm:text-[27px]">
+                  {text.ctaTitle}
+                </h2>
+                <p className="mt-2 max-w-2xl text-[10px] leading-[1.6] text-white/85 sm:text-[11px]">
+                  {text.ctaDescription}
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-[#E8F7FF] px-5 text-[10px] font-semibold text-sisiq-navy-950 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:translate-y-0"
+              >
+                {text.getStarted}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </Reveal>
+        </section>
+      </main>
+
+      <footer id="contact" className="scroll-mt-12 bg-[#082563] px-4 py-6 text-white sm:px-6">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="flex flex-col items-start justify-between gap-5 md:flex-row md:items-center">
+            <div>
+              <SisiqBrand inverse compact />
+              <p className="mt-2 max-w-sm text-[9px] leading-4 text-white/65">
+                {text.footerDisclaimer}
+              </p>
+            </div>
+            <nav className="flex flex-wrap gap-x-4 gap-y-2 text-[9px] text-white/75" aria-label="Footer navigation">
+              <a href="#about" className="transition-colors hover:text-sisiq-cyan-400">{text.navAbout}</a>
+              <a href="#technology" className="transition-colors hover:text-sisiq-cyan-400">{text.navTechnology}</a>
+              <a href="#material" className="transition-colors hover:text-sisiq-cyan-400">{text.navMaterials}</a>
+              <a href="#sustainability" className="transition-colors hover:text-sisiq-cyan-400">{text.navSustainability}</a>
+              <a href="#contact" className="transition-colors hover:text-sisiq-cyan-400">{text.navContact}</a>
+              <Link href="/login" className="font-semibold text-sisiq-cyan-400 transition-colors hover:text-white">
+                {text.footerPlatform}
+              </Link>
+            </nav>
+          </div>
+          <div className="mt-5 flex flex-col gap-2 border-t border-white/15 pt-3 text-[8px] text-white/60 sm:flex-row sm:items-center sm:justify-between">
+            <span>{text.footerCopyright}</span>
+            <span className="inline-flex items-center gap-1">
+              <BatteryCharging className="h-3 w-3 text-sisiq-cyan-400" aria-hidden="true" />
+              {text.footerDisclaimer}
+            </span>
+          </div>
         </div>
-      </section>
-    </AppShell>
+      </footer>
+    </div>
+  );
+}
+
+function Reveal({
+  children,
+  className,
+  reduced,
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  reduced?: boolean | null;
+  delay?: number;
+}) {
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.16 }}
+      transition={{
+        duration: reduced ? 0 : 0.55,
+        delay: reduced ? 0 : delay,
+        ease: "easeOut",
+      }}
+    >
+      {children}
+    </motion.div>
   );
 }

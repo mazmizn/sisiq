@@ -1,6 +1,22 @@
 @import "tailwindcss";
 
 @theme {
+  --color-sisiq-navy-950: #08264A;
+  --color-sisiq-navy-900: #0B3264;
+  --color-sisiq-blue-800: #104B91;
+  --color-sisiq-blue-700: #145DB5;
+  --color-sisiq-blue-600: #1D72D8;
+  --color-sisiq-blue-500: #2995E8;
+  --color-sisiq-cyan-400: #35C7E8;
+  --color-sisiq-slate-950: #142235;
+  --color-sisiq-slate-800: #26384D;
+  --color-sisiq-slate-600: #52657A;
+  --color-sisiq-slate-500: #6C7E91;
+  --color-sisiq-slate-300: #D3DEE8;
+  --color-sisiq-slate-200: #E3EBF2;
+  --color-sisiq-slate-100: #F3F7FA;
+  --color-sisiq-slate-50: #F8FBFD;
+
   --color-navy: #0F2942;
   --color-on-navy: #FFFFFF;
   --color-navy-muted: #1E3A5F;
@@ -72,9 +88,90 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+  }
+
   body {
     background-color: var(--color-light-background);
     color: var(--color-light-on-background);
     font-family: var(--font-body);
+  }
+}
+
+.site-navbar {
+  transition:
+    background-color 240ms ease,
+    box-shadow 240ms ease,
+    border-color 240ms ease;
+}
+
+.corporate-page {
+  color: #142235;
+  background: #fff;
+}
+
+.hero-wave {
+  isolation: isolate;
+  background: linear-gradient(118deg, #06388e 0%, #0755b5 58%, #0d45a4 100%);
+}
+
+.auth-wave {
+  isolation: isolate;
+  background: linear-gradient(180deg, #0644a2 0%, #0d55b5 21%, #d7eff8 36%, #f7fbfd 50%, #fff 100%);
+}
+
+.auth-card {
+  box-shadow: 0 18px 34px rgb(7 31 64 / 16%);
+}
+
+.material-section {
+  background: linear-gradient(116deg, #06398f 0%, #0860c9 52%, #0645a2 100%);
+}
+
+.cta-panel {
+  background: linear-gradient(110deg, #0879dc 0%, #0750b4 56%, #082563 100%);
+}
+
+.product-showcase-float {
+  animation: sisiq-float 9s ease-in-out infinite;
+}
+
+.auth-wave-art {
+  animation: auth-wave-drift 16s ease-in-out infinite alternate;
+}
+
+@keyframes sisiq-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes auth-wave-drift {
+  from {
+    transform: translate3d(0, -2px, 0);
+  }
+  to {
+    transform: translate3d(0, 3px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

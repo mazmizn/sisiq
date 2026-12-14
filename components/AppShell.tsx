@@ -13,10 +13,11 @@ import {
   Menu,
   X,
   Bell,
-  Hexagon,
   Microscope,
 } from 'lucide-react';
 import { useScalecarb } from '@/components/ScalecarbProvider';
+import { SignOutButton } from '@/components/SignOutButton';
+import { SisiqBrand } from '@/components/SisiqBrand';
 
 interface AppShellProps {
   title: string;
@@ -28,7 +29,7 @@ interface AppShellProps {
 
 const NAV_ITEMS = [
   {
-    href: '/',
+    href: '/dashboard',
     label: 'Ringkasan Dashboard',
     icon: LayoutDashboard,
   },
@@ -93,20 +94,10 @@ export function AppShell({
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-navy text-on-navy min-h-screen justify-between border-r border-navy-muted sticky top-0 h-screen">
         <div className="flex flex-col gap-6 p-4">
           <Link
-            href="/"
-            className="flex items-center gap-2.5 px-2 py-2 rounded hover:bg-navy-muted transition-colors duration-150"
+            href="/dashboard"
+            className="flex justify-center px-2 py-2 rounded hover:bg-navy-muted transition-colors duration-150"
           >
-            <div className="w-9 h-9 rounded bg-light-primary flex items-center justify-center shrink-0 relative">
-              <Hexagon className="w-5 h-5 text-white" strokeWidth={1.8} />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-headline text-base font-semibold text-on-navy tracking-tight whitespace-nowrap">
-                SISIQ
-              </span>
-              <span className="font-label text-[11px] font-semibold text-light-inverse-primary whitespace-nowrap">
-                Bio-Carbon Intelligence
-              </span>
-            </div>
+            <SisiqBrand inverse />
           </Link>
 
           <nav aria-label="Navigasi Utama" className="flex flex-col gap-1">
@@ -178,9 +169,7 @@ export function AppShell({
           <div className="relative w-64 max-w-full bg-navy text-on-navy min-h-screen p-4 flex flex-col justify-between z-50">
             <div className="flex flex-col gap-6">
               <div className="flex items-center justify-between">
-                <span className="font-headline text-base font-semibold text-on-navy">
-                  SISIQ
-                </span>
+                <SisiqBrand inverse compact />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
@@ -345,6 +334,7 @@ export function AppShell({
                   Peneliti Material
                 </span>
               </div>
+              <SignOutButton />
             </div>
           </div>
         </header>
