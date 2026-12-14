@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
@@ -13,12 +13,42 @@ import {
   Zap,
   Cpu,
   ArrowRight,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
-import { useScalecarb } from '@/components/ScalecarbProvider';
-import { BatchStatus } from '@/lib/scalecarb-data';
+import {
+  getPredictionHistory,
+  getOptimizationHistory,
+  getRawMaterialHistory,
+  PredictionHistoryItem,
+  OptimizationHistoryItem,
+  RawMaterialHistoryItem,
+} from '@/lib/sisiq-api';
 
-function getStatusBadgeClasses(status: BatchStatus) {
+type DerivedStatus = 'On Target' | 'Needs Validation' | 'Potential Deviation';
+
+interface DashboardBatchRow {
+  id: string;
+  shortId: string;
+  shortCode: string;
+  source: string;
+  tempC: number;
+  timeMin: number;
+  catalystFePct: number;
+  aiScore: number;
+  yieldPct: number;
+  energyKwhPerKg: number;
+  status: DerivedStatus;
+}
+
+function deriveBatchStatus(score: number): DerivedStatus {
+  if (score >= 82) return 'On Target';
+  if (score >= 70) return 'Needs Validation';
+  return 'Potential Deviation';
+}
+
+function getStatusBadgeClasses(status: DerivedStatus) {
   switch (status) {
     case 'On Target':
       return 'bg-success-container text-on-success-container';
@@ -29,34 +59,98 @@ function getStatusBadgeClasses(status: BatchStatus) {
   }
 }
 
+function mapPredictionToRow(item: PredictionHistoryItem, index: number): DashboardBatchRow {
+  const input = item.input_data || {};
+  const pred = item.predictions || {};
+  const score = Number(pred.carbon_purity_pct ?? 0);
+  const yieldPct = Number(pred.yield_pct ?? 0);
+  const energy = Number(pred.energy_kwh_per_kg ?? 0);
+
+  return {
+    id: item.id,
+    shortId: `PRED-${String(item.id).slice(0, 6).toUpperCase() || index + 1}`,
+    shortCode: `P-${String(item.id).slice(0, 4).toUpperCase() || index + 1}`,
+    source: String(input.raw_material_source ?? 'Sisik Ikan (Prototipe)'),
+    tempC: Number(input.temperature_c ?? 0),
+    timeMin: Number(input.time_min ?? 0),
+    catalystFePct: Number(input.fe_catalyst_pct ?? 0),
+    aiScore: score,
+    yieldPct,
+    energyKwhPerKg: energy,
+    status: deriveBatchStatus(score),
+  };
+}
+
 export default function DashboardOverviewPage() {
   const router = useRouter();
-  const { batches, setActiveBatchId } = useScalecarb();
+  const [predictionItems, setPredictionItems] = useState<PredictionHistoryItem[]>([]);
+  const [optimizationItems, setOptimizationItems] = useState<OptimizationHistoryItem[]>([]);
+  const [rawMaterialItems, setRawMaterialItems] = useState<RawMaterialHistoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [hoveredQualityIdx, setHoveredQualityIdx] = useState<number | null>(null);
   const [hoveredYieldIdx, setHoveredYieldIdx] = useState<number | null>(null);
   const [hoveredEnergyIdx, setHoveredEnergyIdx] = useState<number | null>(null);
 
-  // Ordered oldest -> newest for the 6-batch trend charts (B-43 to B-48 or newest 6)
+  const loadDashboardData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [predRes, optRes, rawRes] = await Promise.all([
+        getPredictionHistory(50),
+        getOptimizationHistory(50),
+        getRawMaterialHistory(50),
+      ]);
+      setPredictionItems(predRes.items ?? []);
+      setOptimizationItems(optRes.items ?? []);
+      setRawMaterialItems(rawRes.items ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data dashboard dari backend.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadDashboardData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadDashboardData]);
+
+  const batches = predictionItems.map(mapPredictionToRow);
   const trendBatches = [...batches].slice(0, 6).reverse();
-  const totalExperiments = 42 + batches.length; // Starts at 48 with 6 initial batches
+
+  const totalExperiments =
+    predictionItems.length + optimizationItems.length + rawMaterialItems.length;
+
   const avgScore =
-    batches.length === 6
-      ? '84.2'
-      : (batches.reduce((acc, b) => acc + b.aiScore, 0) / batches.length).toFixed(1);
+    batches.length > 0
+      ? (batches.reduce((acc, b) => acc + b.aiScore, 0) / batches.length).toFixed(1)
+      : '—';
   const avgYield =
-    batches.length === 6
-      ? '32.6%'
-      : `${(batches.reduce((acc, b) => acc + b.yieldPct, 0) / batches.length).toFixed(1)}%`;
+    batches.length > 0
+      ? `${(batches.reduce((acc, b) => acc + b.yieldPct, 0) / batches.length).toFixed(1)}%`
+      : '—';
   const avgEnergy =
-    batches.length === 6
-      ? '14.8'
-      : (batches.reduce((acc, b) => acc + b.energyKwhPerKg, 0) / batches.length).toFixed(1);
+    batches.length > 0
+      ? (batches.reduce((acc, b) => acc + b.energyKwhPerKg, 0) / batches.length).toFixed(1)
+      : '—';
+
+  const latestModel =
+    optimizationItems[0]?.model ||
+    predictionItems[0]?.model ||
+    'Hybrid Final Model';
 
   // Chart coordinate mappers
   const xCoords = [36, 90, 144, 198, 252, 300];
   const barXCoords = [42, 86, 130, 174, 218, 262];
 
-  // Quality trend (range ~65..95 mapped to y 120..12)
   const qualityPoints = trendBatches.map((b, i) => {
     const x = xCoords[i] ?? 300;
     const clamped = Math.max(68, Math.min(92, b.aiScore));
@@ -64,7 +158,6 @@ export default function DashboardOverviewPage() {
     return { x, y, batch: b };
   });
 
-  // Yield trend (range 26..36 mapped to height)
   const yieldBars = trendBatches.map((b, i) => {
     const x = barXCoords[i] ?? 262;
     const clamped = Math.max(26, Math.min(36, b.yieldPct));
@@ -73,7 +166,6 @@ export default function DashboardOverviewPage() {
     return { x, y, height, batch: b };
   });
 
-  // Energy trend (range 12..18 mapped to y 105..25)
   const energyPoints = trendBatches.map((b, i) => {
     const x = xCoords[i] ?? 300;
     const clamped = Math.max(12, Math.min(18, b.energyKwhPerKg));
@@ -81,8 +173,7 @@ export default function DashboardOverviewPage() {
     return { x, y, batch: b };
   });
 
-  const handleRowClick = (batchId: string) => {
-    setActiveBatchId(batchId);
+  const handleRowClick = (_batchId?: string) => {
     router.push('/quality-prediction');
   };
 
@@ -90,7 +181,7 @@ export default function DashboardOverviewPage() {
     <AppShell
       title="Ringkasan Dashboard"
       subtitle="Pemantauan pengembangan & optimasi proses bio-karbon sisik ikan"
-      statusText="Data Simulasi Riset"
+      statusText="Prototipe Sintetis (Supabase)"
     >
       {/* Prominent AI Insight Card */}
       <motion.article
@@ -128,6 +219,27 @@ export default function DashboardOverviewPage() {
         </div>
       </motion.article>
 
+      {/* Status / Error / Loading Banner */}
+      {error && (
+        <div
+          role="alert"
+          className="bg-light-error-container text-light-on-error-container rounded-md border border-light-error p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <p className="font-body text-sm">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadDashboardData}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface text-navy font-label text-xs font-semibold hover:bg-light-surface-container transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {/* 5 KPI Metric Cards */}
       <section
         aria-label="Metrik Utama Pengembangan Material"
@@ -142,10 +254,10 @@ export default function DashboardOverviewPage() {
           </header>
           <div className="flex flex-col gap-1">
             <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {totalExperiments}
+              {loading ? '...' : totalExperiments}
             </p>
-            <p className="font-body text-xs text-success">
-              +{batches.length} batch simulasi bulan ini
+            <p className="font-body text-xs text-light-on-surface-variant">
+              {predictionItems.length} prediksi · {optimizationItems.length} optimasi · {rawMaterialItems.length} bahan baku
             </p>
           </div>
         </article>
@@ -159,10 +271,10 @@ export default function DashboardOverviewPage() {
           </header>
           <div className="flex flex-col gap-1">
             <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {avgScore}
+              {loading ? '...' : avgScore}
             </p>
             <p className="font-body text-xs text-light-on-surface-variant">
-              Skor prediksi AI (skala 100)
+              Rata-rata carbon purity (synthetic_prototype)
             </p>
           </div>
         </article>
@@ -176,10 +288,10 @@ export default function DashboardOverviewPage() {
           </header>
           <div className="flex flex-col gap-1">
             <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {avgYield}
+              {loading ? '...' : avgYield}
             </p>
-            <p className="font-body text-xs text-success">
-              +2.4% dari baseline awal
+            <p className="font-body text-xs text-light-on-surface-variant">
+              Dari {batches.length} riwayat prediksi
             </p>
           </div>
         </article>
@@ -193,10 +305,10 @@ export default function DashboardOverviewPage() {
           </header>
           <div className="flex flex-col gap-1">
             <p className="font-headline text-4xl font-bold text-navy tabular-nums">
-              {avgEnergy}
+              {loading ? '...' : avgEnergy}
             </p>
             <p className="font-body text-xs text-light-on-surface-variant">
-              kWh/kg bio-karbon (simulasi)
+              kWh/kg (synthetic_prototype)
             </p>
           </div>
         </article>
@@ -211,12 +323,12 @@ export default function DashboardOverviewPage() {
           <div className="flex flex-col gap-2">
             <span
               role="status"
-              className="inline-flex items-center self-start px-2.5 py-1 rounded bg-success-container text-on-success-container font-label text-[11px] font-semibold"
+              className="inline-flex items-center self-start px-2.5 py-1 rounded bg-warning-container text-on-warning-container font-label text-[11px] font-semibold"
             >
-              Siap Evaluasi
+              {optimizationItems.length > 0 ? 'Tersedia (Belum Validasi Lab)' : 'Belum Ada Optimasi'}
             </span>
             <p className="font-body text-xs text-light-on-surface-variant">
-              Model v0.4 · 3 kandidat aktif
+              {latestModel} · {optimizationItems.length} riwayat
             </p>
           </div>
         </article>
@@ -525,46 +637,60 @@ export default function DashboardOverviewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant bg-light-surface">
-              {batches.slice(0, 4).map((batch) => (
-                <tr
-                  key={batch.id}
-                  onClick={() => handleRowClick(batch.id)}
-                  className="hover:bg-light-surface-container-low transition-colors duration-150 cursor-pointer"
-                >
-                  <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
-                    {batch.id}
-                  </td>
-                  <td className="px-4 py-3 font-body text-sm text-light-on-surface">
-                    {batch.source}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-[13px] text-light-on-surface-variant tabular-nums whitespace-nowrap">
-                    {batch.tempC}°C · {batch.timeMin} mnt · Fe {batch.catalystFePct}%
-                  </td>
-                  <td
-                    className={`px-4 py-3 font-mono text-[13px] tabular-nums whitespace-nowrap ${
-                      batch.status === 'On Target'
-                        ? 'text-light-primary'
-                        : batch.status === 'Potential Deviation'
-                        ? 'text-light-on-error-container'
-                        : 'text-navy'
-                    }`}
-                  >
-                    {batch.aiScore.toFixed(1)} / 100
-                  </td>
-                  <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
-                    {batch.yieldPct.toFixed(1)}%
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <span
-                      className={`inline-flex px-2.5 py-1 rounded font-label text-[11px] font-semibold ${getStatusBadgeClasses(
-                        batch.status
-                      )}`}
-                    >
-                      {batch.status}
-                    </span>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center font-body text-sm text-light-on-surface-variant">
+                    Memuat riwayat prediksi dari Supabase...
                   </td>
                 </tr>
-              ))}
+              ) : batches.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center font-body text-sm text-light-on-surface-variant">
+                    Belum ada riwayat prediksi di database. Jalankan Quality Prediction untuk mulai mencatat data.
+                  </td>
+                </tr>
+              ) : (
+                batches.slice(0, 4).map((batch) => (
+                  <tr
+                    key={batch.id}
+                    onClick={() => handleRowClick()}
+                    className="hover:bg-light-surface-container-low transition-colors duration-150 cursor-pointer"
+                  >
+                    <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
+                      {batch.shortId}
+                    </td>
+                    <td className="px-4 py-3 font-body text-sm text-light-on-surface">
+                      {batch.source}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[13px] text-light-on-surface-variant tabular-nums whitespace-nowrap">
+                      {batch.tempC}°C · {batch.timeMin} mnt · Fe {batch.catalystFePct}%
+                    </td>
+                    <td
+                      className={`px-4 py-3 font-mono text-[13px] tabular-nums whitespace-nowrap ${
+                        batch.status === 'On Target'
+                          ? 'text-light-primary'
+                          : batch.status === 'Potential Deviation'
+                          ? 'text-light-on-error-container'
+                          : 'text-navy'
+                      }`}
+                    >
+                      {batch.aiScore.toFixed(1)} / 100
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[13px] text-navy tabular-nums whitespace-nowrap">
+                      {batch.yieldPct.toFixed(1)}%
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex px-2.5 py-1 rounded font-label text-[11px] font-semibold ${getStatusBadgeClasses(
+                          batch.status
+                        )}`}
+                      >
+                        {batch.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

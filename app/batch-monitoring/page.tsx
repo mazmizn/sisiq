@@ -1,12 +1,64 @@
 'use client';
 
-import React, { useState } from 'react';
-import { AlertOctagon, Search, ClipboardEdit, Check, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertOctagon, Search, ClipboardEdit, Check, X, RefreshCw, AlertCircle } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
-import { useScalecarb } from '@/components/ScalecarbProvider';
-import { BatchStatus } from '@/lib/scalecarb-data';
+import {
+  getPredictionHistory,
+  getLabResults,
+  saveLabResult,
+  PredictionHistoryItem,
+  LabResultItem,
+} from '@/lib/sisiq-api';
 
+type BatchStatus = 'On Target' | 'Needs Validation' | 'Potential Deviation';
 type FilterStatus = 'all' | BatchStatus;
+
+interface MonitoringBatch {
+  predictionId: string;
+  id: string;
+  source: string;
+  tempC: number;
+  timeMin: number;
+  catalystFePct: number;
+  aiScore: number;
+  labScore: number | null;
+  status: BatchStatus;
+}
+
+function deriveStatus(aiScore: number, labScore: number | null): BatchStatus {
+  if (labScore !== null && Math.abs(aiScore - labScore) >= 8) {
+    return 'Potential Deviation';
+  }
+  if (aiScore >= 82) return 'On Target';
+  if (aiScore >= 70) return 'Needs Validation';
+  return 'Potential Deviation';
+}
+
+function mapHistoryToBatch(
+  item: PredictionHistoryItem,
+  idx: number,
+  labMap: Map<string, LabResultItem>
+): MonitoringBatch {
+  const input = item.input_data || {};
+  const pred = item.predictions || {};
+  const aiScore = Number(pred.carbon_purity_pct ?? 0);
+  const shortId = `PRED-${String(item.id).slice(0, 6).toUpperCase() || idx + 1}`;
+  const savedLab = labMap.get(item.id);
+  const labScore = savedLab !== undefined ? Number(savedLab.lab_score) : null;
+
+  return {
+    predictionId: item.id,
+    id: shortId,
+    source: String(input.raw_material_source ?? 'Sisik Ikan (Prototipe)'),
+    tempC: Number(input.temperature_c ?? 0),
+    timeMin: Number(input.time_min ?? 0),
+    catalystFePct: Number(input.fe_catalyst_pct ?? 0),
+    aiScore,
+    labScore,
+    status: deriveStatus(aiScore, labScore),
+  };
+}
 
 function getStatusBadgeClasses(status: BatchStatus) {
   switch (status) {
@@ -20,11 +72,59 @@ function getStatusBadgeClasses(status: BatchStatus) {
 }
 
 export default function BatchQualityMonitoringPage() {
-  const { batches, updateBatchLabScore } = useScalecarb();
+  const [batches, setBatches] = useState<MonitoringBatch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
   const [labScoreInput, setLabScoreInput] = useState('');
+  const [savingBatchId, setSavingBatchId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+
+  const loadBatches = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [predRes, labRes] = await Promise.allSettled([
+        getPredictionHistory(50),
+        getLabResults(200),
+      ]);
+
+      if (predRes.status === 'rejected') {
+        throw predRes.reason;
+      }
+
+      const labMap = new Map<string, LabResultItem>();
+      if (labRes.status === 'fulfilled') {
+        for (const item of labRes.value.items ?? []) {
+          labMap.set(item.prediction_id, item);
+        }
+      }
+
+      setBatches(
+        (predRes.value.items ?? []).map((item, idx) =>
+          mapHistoryToBatch(item, idx, labMap)
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat riwayat batch dari backend.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadBatches();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadBatches]);
 
   const deviationBatch = batches.find((b) => b.status === 'Potential Deviation');
 
@@ -39,24 +139,101 @@ export default function BatchQualityMonitoringPage() {
   });
 
   const handleOpenLabEntry = (batchId: string, currentLabScore: number | null) => {
+    setSaveError(null);
+    setSaveSuccessMsg(null);
     setEditingBatchId(batchId);
     setLabScoreInput(currentLabScore !== null ? String(currentLabScore) : '82.0');
   };
 
-  const handleSaveLabScore = (batchId: string) => {
+  const handleSaveLabScore = async (batchId: string, predictionId: string) => {
     const parsed = parseFloat(labScoreInput);
-    if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 100) {
-      updateBatchLabScore(batchId, Number(parsed.toFixed(1)));
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
+      setSaveError('Skor lab harus berupa angka antara 0 dan 100.');
+      return;
+    }
+
+    const rounded = Number(parsed.toFixed(1));
+    setSavingBatchId(batchId);
+    setSaveError(null);
+    setSaveSuccessMsg(null);
+
+    try {
+      const res = await saveLabResult(predictionId, rounded);
+      const persistedScore = Number(res.item?.lab_score ?? rounded);
+
+      setBatches((prev) =>
+        prev.map((b) =>
+          b.predictionId === predictionId
+            ? {
+                ...b,
+                labScore: persistedScore,
+                status: deriveStatus(b.aiScore, persistedScore),
+              }
+            : b
+        )
+      );
       setEditingBatchId(null);
+      setSaveSuccessMsg(`Skor lab ${persistedScore.toFixed(1)} untuk ${batchId} tersimpan ke Supabase.`);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan skor lab ke Supabase.'
+      );
+    } finally {
+      setSavingBatchId(null);
     }
   };
 
   return (
     <AppShell
       title="Pemantauan Kualitas Batch"
-      subtitle="Pelacakan deviasi & validasi hasil uji laboratorium (data input manual & simulasi)"
-      statusText="Data Simulasi & Lab Manual"
+      subtitle="Pelacakan deviasi dari riwayat prediksi Supabase & input uji lab manual persisten"
+      statusText="Input Lab Manual (Supabase)"
     >
+      {saveError && (
+        <div
+          role="alert"
+          className="bg-light-error-container text-light-on-error-container rounded-md border border-light-error p-3 flex items-center gap-2 text-sm font-body"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+      {saveSuccessMsg && (
+        <div
+          role="status"
+          className="bg-success-container text-on-success-container rounded-md border border-light-primary p-3 flex items-center gap-2 text-sm font-body"
+        >
+          <Check className="w-4 h-4 shrink-0" />
+          <span>{saveSuccessMsg}</span>
+        </div>
+      )}
+      {error && (
+        <div
+          role="alert"
+          className="bg-light-error-container text-light-on-error-container rounded-md border border-light-error p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <p className="font-body text-sm">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadBatches}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface text-navy font-label text-xs font-semibold hover:bg-light-surface-container transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {loading && (
+        <div className="bg-light-surface rounded-md border border-light-outline-variant p-6 text-center font-body text-sm text-light-on-surface-variant">
+          Memuat data pemantauan batch dari Supabase...
+        </div>
+      )}
       {/* AI Deviation Alert Card */}
       {deviationBatch && (
         <article className="bg-light-surface rounded-md border border-light-error p-6 shadow-sm flex flex-col md:flex-row items-start justify-between gap-4">
@@ -232,7 +409,8 @@ export default function BatchQualityMonitoringPage() {
                             />
                             <button
                               type="button"
-                              onClick={() => handleSaveLabScore(batch.id)}
+                              onClick={() => handleSaveLabScore(batch.id, batch.predictionId)}
+                              disabled={savingBatchId === batch.id}
                               aria-label="Simpan hasil lab"
                               className="p-1 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary"
                             >

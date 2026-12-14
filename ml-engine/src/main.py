@@ -378,31 +378,80 @@ def get_prediction_history(limit: int = 50):
 
 
 # ---------------------------------------------------------
-# 9. OPTIMIZATION ENDPOINT
+# 9. OPTIMIZATION ENDPOINT + SUPABASE HISTORY
 # ---------------------------------------------------------
 
 @app.post("/optimize")
-def optimize_material_endpoint(
-    data: MaterialInput,
-):
-
+def optimize_material_endpoint(data: MaterialInput):
     try:
-        result = optimize_material(
-            data.model_dump()
-        )
+        input_data = data.model_dump()
+        result = optimize_material(input_data)
 
-        return result
+        # Simpan seluruh response optimizer sebagai JSONB agar top/Pareto
+        # candidates dan audit metadata tetap bisa ditampilkan di dashboard.
+        record = {
+            "input_data": input_data,
+            "optimization_result": result,
+            "model": result.get("model", "Hybrid Final Model"),
+            "data_status": result.get("data_status", "synthetic_prototype"),
+            "scientific_validation": result.get("scientific_validation", False),
+        }
+
+        supabase = get_supabase_client()
+        saved_response = (
+            supabase.table("optimization_history")
+            .insert(record)
+            .execute()
+        )
+        saved_record = saved_response.data[0] if saved_response.data else {}
+
+        # Pertahankan response optimizer yang dipakai frontend, tambahkan
+        # status penyimpanan dan ID record.
+        response_data = dict(result)
+        response_data["saved"] = True
+        response_data["database_id"] = saved_record.get("id")
+        return response_data
 
     except ValueError as e:
-        raise HTTPException(
-            status_code=422,
-            detail=str(e),
-        )
-
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         raise HTTPException(
             status_code=500,
             detail=f"Optimization failed: {str(e)}",
+        )
+
+
+@app.get("/optimization/history")
+def get_optimization_history(limit: int = 50):
+    try:
+        if limit < 1 or limit > 200:
+            raise HTTPException(
+                status_code=422,
+                detail="limit harus antara 1 dan 200",
+            )
+
+        supabase = get_supabase_client()
+        response = (
+            supabase.table("optimization_history")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+
+        return {
+            "project": "SISIQ AI",
+            "module": "Optimization History",
+            "count": len(response.data),
+            "items": response.data,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve optimization history: {str(e)}",
         )
 
 
@@ -501,6 +550,74 @@ def get_raw_material_history(limit: int = 50):
             detail=f"Failed to retrieve raw material history: {str(e)}",
         )
 
+
+
+# =========================================================
+# PERSISTENT LAB VALIDATION RESULTS (BATCH MONITORING)
+# =========================================================
+
+class LabResultInput(BaseModel):
+    prediction_id: str = Field(..., min_length=1)
+    lab_score: float = Field(..., ge=0.0, le=100.0)
+
+
+@app.post("/lab-results")
+def save_lab_result(data: LabResultInput):
+    try:
+        supabase = get_supabase_client()
+        record = {
+            "prediction_id": data.prediction_id,
+            "lab_score": round(float(data.lab_score), 1),
+            "provenance": "manual_lab_entry",
+        }
+        response = (
+            supabase.table("lab_results")
+            .upsert(record, on_conflict="prediction_id")
+            .execute()
+        )
+        saved_record = response.data[0] if response.data else record
+        return {
+            "project": "SISIQ AI",
+            "saved": True,
+            "item": saved_record,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to save lab result: {str(e)}",
+        )
+
+
+@app.get("/lab-results")
+def get_lab_results(limit: int = 200):
+    try:
+        if limit < 1 or limit > 500:
+            raise HTTPException(
+                status_code=422,
+                detail="limit harus antara 1 dan 500",
+            )
+        supabase = get_supabase_client()
+        response = (
+            supabase.table("lab_results")
+            .select("*")
+            .order("updated_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return {
+            "project": "SISIQ AI",
+            "count": len(response.data),
+            "items": response.data,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to retrieve lab results: {str(e)}",
+        )
 
 
 # ---------------------------------------------------------

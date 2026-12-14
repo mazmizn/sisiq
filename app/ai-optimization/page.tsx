@@ -18,34 +18,51 @@ import type {
 } from "@/lib/sisiq-api";
 
 const OBJECTIVES = [
-  "Tingkatkan carbon purity",
-  "Tingkatkan production yield",
-  "Kurangi energy consumption",
-  "Minimalkan residual iron",
+  "Tingkatkan keteraturan grafitik",
+  "Kurangi residu abu & katalis",
+  "Tingkatkan rendemen produksi",
+  "Kurangi konsumsi energi",
 ];
 
+const initialInput: MaterialInput = {
+  precursor_moisture_pct: 8,
+  precursor_ash_pct: 10,
+  precursor_mineral_pct: 15,
+  precursor_organic_pct: 67,
+  precarbonization_temp_C: 500,
+  precarbonization_time_min: 60,
+  graphitization_temp_C: 900,
+  graphitization_time_min: 120,
+  heating_rate_C_min: 5,
+  iron_catalyst_ratio_pct: 10,
+  atmosphere: "argon",
+  demineralization_method: "acid",
+  purification_method: "acid",
+};
+
 export default function AiOptimizationPage() {
-  const [tempC, setTempC] = useState(950);
-  const [timeMin, setTimeMin] = useState(120);
-  const [heatingRate, setHeatingRate] = useState(5);
-  const [catalystPct, setCatalystPct] = useState(5);
-
-  const [pretreatment, setPretreatment] = useState("Acid");
-  const [purification, setPurification] = useState("Water");
-  const [atmosphere, setAtmosphere] = useState("Nitrogen");
-
+  const [input, setInput] = useState<MaterialInput>(initialInput);
   const [selectedObjectives, setSelectedObjectives] =
     useState<string[]>(OBJECTIVES);
-
   const [result, setResult] = useState<OptimizationResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [highlightPanel, setHighlightPanel] = useState(false);
 
-  const toggleObjective = (obj: string) =>
+  const updateInput = <K extends keyof MaterialInput>(
+    key: K,
+    value: MaterialInput[K],
+  ) => {
+    setInput((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
+
+  const toggleObjective = (obj: string) => {
     setSelectedObjectives((prev) =>
       prev.includes(obj) ? prev.filter((x) => x !== obj) : [...prev, obj],
     );
+  };
 
   async function handleRunOptimization(e: React.FormEvent) {
     e.preventDefault();
@@ -54,41 +71,14 @@ export default function AiOptimizationPage() {
     setErrorMsg(null);
     setResult(null);
 
-    const input: MaterialInput = {
-      // Data karakteristik prekursor masih berupa asumsi prototipe.
-      precursor_moisture_pct: 8.5,
-      precursor_ash_pct: 12,
-      precursor_mineral_pct: 10,
-      precursor_organic_pct: 65,
-
-      // Kondisi pra-karbonisasi
-      precarbonization_temp_C: 450,
-      precarbonization_time_min: 60,
-
-      // Parameter grafitisasi dari UI
-      graphitization_temp_C: tempC,
-      graphitization_time_min: timeMin,
-      heating_rate_C_min: heatingRate,
-      iron_catalyst_ratio_pct: catalystPct,
-
-      // Kategori input mengikuti contoh kategori encoder backend
-      atmosphere: atmosphere,
-      demineralization_method: pretreatment,
-      purification_method: purification,
-    };
-
     try {
       const data = await optimizeMaterial(input);
-
       setResult(data);
-      setHighlightPanel(true);
-
-      window.setTimeout(() => setHighlightPanel(false), 700);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Koneksi ke backend gagal. Pastikan FastAPI berjalan di localhost:8000.",
+          : "Gagal menjalankan SISIQ Optimization API.",
       );
     } finally {
       setLoading(false);
@@ -97,34 +87,34 @@ export default function AiOptimizationPage() {
 
   const best = result?.best_candidate;
 
-  function formatValue(value: number, digits = 2) {
-    return value.toFixed(digits);
-  }
+  const metricCards = [
+    {
+      label: "Carbon Purity",
+      value: best?.carbon_purity_pct,
+      unit: "%",
+      color: "text-light-primary",
+    },
+    {
+      label: "Production Yield",
+      value: best?.production_yield_pct,
+      unit: "%",
+      color: "text-green-700",
+    },
+    {
+      label: "Energy Consumption",
+      value: best?.energy_consumption_kWh_kg,
+      unit: "kWh/kg",
+      color: "text-orange-700",
+    },
+    {
+      label: "Residual Iron",
+      value: best?.residual_iron_pct,
+      unit: "%",
+      color: "text-red-700",
+    },
+  ];
 
-  function renderCandidateMetrics(candidate: OptimizationCandidate) {
-    return [
-      {
-        label: "Carbon Purity",
-        value: formatValue(candidate.carbon_purity_pct),
-        unit: "%",
-      },
-      {
-        label: "Production Yield",
-        value: formatValue(candidate.production_yield_pct),
-        unit: "%",
-      },
-      {
-        label: "Energy Consumption",
-        value: formatValue(candidate.energy_consumption_kWh_kg, 3),
-        unit: "kWh/kg",
-      },
-      {
-        label: "Residual Iron",
-        value: formatValue(candidate.residual_iron_pct),
-        unit: "%",
-      },
-    ];
-  }
+  const candidateRows: OptimizationCandidate[] = result?.top_candidates ?? [];
 
   return (
     <AppShell
@@ -134,15 +124,15 @@ export default function AiOptimizationPage() {
       statusVariant="ai"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* INPUT */}
         <section className="lg:col-span-5 bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
           <header className="border-b border-light-outline-variant pb-4">
             <h2 className="font-headline text-lg font-semibold text-navy">
               Parameter &amp; Target Optimasi
             </h2>
-
-            <p className="font-body text-xs text-light-on-surface-variant mt-0.5">
-              Masukkan kondisi dasar material dan jalankan pencarian kandidat
-              berdasarkan empat target prediksi ML.
+            <p className="font-body text-xs text-light-on-surface-variant mt-1">
+              Atur parameter sintesis untuk mencari kombinasi optimal
+              berdasarkan prediksi multi-output SISIQ AI.
             </p>
           </header>
 
@@ -155,14 +145,15 @@ export default function AiOptimizationPage() {
                 <span className="font-label text-xs font-semibold text-navy">
                   Suhu Grafitisasi (°C)
                 </span>
-
                 <input
                   type="number"
                   min={700}
                   max={1200}
-                  value={tempC}
-                  onChange={(e) => setTempC(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-[13px]"
+                  value={input.graphitization_temp_C}
+                  onChange={(e) =>
+                    updateInput("graphitization_temp_C", Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-sm"
                 />
               </label>
 
@@ -170,14 +161,18 @@ export default function AiOptimizationPage() {
                 <span className="font-label text-xs font-semibold text-navy">
                   Waktu Tahan (menit)
                 </span>
-
                 <input
                   type="number"
                   min={30}
                   max={240}
-                  value={timeMin}
-                  onChange={(e) => setTimeMin(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-[13px]"
+                  value={input.graphitization_time_min}
+                  onChange={(e) =>
+                    updateInput(
+                      "graphitization_time_min",
+                      Number(e.target.value),
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-sm"
                 />
               </label>
 
@@ -185,14 +180,15 @@ export default function AiOptimizationPage() {
                 <span className="font-label text-xs font-semibold text-navy">
                   Heating Rate (°C/min)
                 </span>
-
                 <input
                   type="number"
                   min={1}
                   max={20}
-                  value={heatingRate}
-                  onChange={(e) => setHeatingRate(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-[13px]"
+                  value={input.heating_rate_C_min}
+                  onChange={(e) =>
+                    updateInput("heating_rate_C_min", Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-sm"
                 />
               </label>
 
@@ -200,15 +196,19 @@ export default function AiOptimizationPage() {
                 <span className="font-label text-xs font-semibold text-navy">
                   Rasio Katalis Besi (%)
                 </span>
-
                 <input
                   type="number"
+                  min={0}
+                  max={100}
                   step="0.5"
-                  min={1}
-                  max={15}
-                  value={catalystPct}
-                  onChange={(e) => setCatalystPct(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-[13px]"
+                  value={input.iron_catalyst_ratio_pct}
+                  onChange={(e) =>
+                    updateInput(
+                      "iron_catalyst_ratio_pct",
+                      Number(e.target.value),
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-mono text-sm"
                 />
               </label>
 
@@ -216,67 +216,66 @@ export default function AiOptimizationPage() {
                 <span className="font-label text-xs font-semibold text-navy">
                   Jenis Prekursor
                 </span>
-
-                <div className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm text-light-on-surface">
-                  Generic Fish Scales
+                <div className="px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-sm">
+                  Sisik Ikan
                 </div>
               </div>
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-xs font-semibold text-navy">
-                  Metode Demineralisasi
+                  Atmosfer
                 </span>
-
                 <select
-                  value={pretreatment}
-                  onChange={(e) => setPretreatment(e.target.value)}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
+                  value={input.atmosphere}
+                  onChange={(e) => updateInput("atmosphere", e.target.value)}
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-sm"
                 >
-                  <option value="Acid">Acid Washing</option>
-                  <option value="Water">Water Washing</option>
+                  <option value="argon">Argon</option>
+                  <option value="nitrogen">Nitrogen</option>
                 </select>
               </label>
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-xs font-semibold text-navy">
-                  Metode Purifikasi
+                  Demineralisasi
                 </span>
-
                 <select
-                  value={purification}
-                  onChange={(e) => setPurification(e.target.value)}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
+                  value={input.demineralization_method}
+                  onChange={(e) =>
+                    updateInput("demineralization_method", e.target.value)
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-sm"
                 >
-                  <option value="Water">Water Washing</option>
-                  <option value="Acid">Acid Washing</option>
+                  <option value="acid">Acid</option>
+                  <option value="water">Water</option>
                 </select>
               </label>
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-xs font-semibold text-navy">
-                  Jenis Atmosfer
+                  Purifikasi
                 </span>
-
                 <select
-                  value={atmosphere}
-                  onChange={(e) => setAtmosphere(e.target.value)}
-                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface font-body text-sm"
+                  value={input.purification_method}
+                  onChange={(e) =>
+                    updateInput("purification_method", e.target.value)
+                  }
+                  className="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-sm"
                 >
-                  <option value="Nitrogen">Gas Nitrogen (N₂)</option>
-                  <option value="Argon">Gas Argon (Ar)</option>
+                  <option value="acid">Acid</option>
+                  <option value="water">Water</option>
                 </select>
               </label>
             </div>
 
             <div className="pt-3 border-t border-light-outline-variant flex flex-col gap-2">
               <span className="font-label text-xs font-semibold text-navy">
-                Objektif Target Optimasi
+                Target Optimasi
               </span>
 
               <p className="font-body text-xs text-light-on-surface-variant">
-                Optimizer backend menggunakan empat target dengan bobot tetap.
-                Checkbox di bawah hanya untuk menandai fokus tampilan, belum
-                mengubah bobot atau proses perhitungan optimizer.
+                Target ini untuk konfigurasi dan visualisasi. Optimizer backend
+                menggunakan Pareto ranking dan weighted score.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -290,35 +289,12 @@ export default function AiOptimizationPage() {
                       checked={selectedObjectives.includes(obj)}
                       onChange={() => toggleObjective(obj)}
                     />
-
                     <span className="font-body text-xs text-light-on-surface">
                       {obj}
                     </span>
                   </label>
                 ))}
               </div>
-
-              {result && (
-                <div className="mt-2 rounded border border-light-outline-variant p-3 text-xs text-light-on-surface-variant">
-                  <p className="font-semibold text-navy">
-                    Backend Objective Weights
-                  </p>
-
-                  <p className="mt-2">
-                    Purity: {result.objective_weights.carbon_purity_pct}
-                  </p>
-
-                  <p>Yield: {result.objective_weights.production_yield_pct}</p>
-
-                  <p>
-                    Energy: {result.objective_weights.energy_consumption_kWh_kg}
-                  </p>
-
-                  <p>
-                    Residual Iron: {result.objective_weights.residual_iron_pct}
-                  </p>
-                </div>
-              )}
             </div>
 
             {errorMsg && (
@@ -339,7 +315,7 @@ export default function AiOptimizationPage() {
               {loading ? (
                 <>
                   <Loader2 className="w-[18px] h-[18px] animate-spin" />
-                  Menganalisis Parameter AI...
+                  Menjalankan Optimasi AI...
                 </>
               ) : (
                 <>
@@ -351,116 +327,94 @@ export default function AiOptimizationPage() {
           </form>
         </section>
 
-        <section
-          className={`lg:col-span-7 flex flex-col gap-4 transition-all duration-300 ${
-            highlightPanel ? "ring-2 ring-light-primary rounded-md" : ""
-          }`}
-        >
-          <article className="bg-light-surface rounded-md border border-light-primary p-6 shadow-sm flex flex-col gap-4">
+        {/* RESULTS */}
+        <section className="lg:col-span-7 flex flex-col gap-4">
+          <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 shadow-sm flex flex-col gap-4">
             <header className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center justify-center w-9 h-9 rounded bg-light-primary-container text-light-on-primary-container">
                   <Award className="w-5 h-5" />
                 </span>
-
                 <div>
                   <span className="font-label text-[11px] font-semibold text-light-primary tracking-wide block">
-                    Hasil Optimasi Model
+                    HASIL OPTIMASI MODEL
                   </span>
-
                   <h2 className="font-headline text-lg font-semibold text-navy">
-                    {result ? "Kandidat Terbaik" : "Belum Ada Hasil Optimasi"}
+                    {result ? "Kandidat Terbaik" : "Belum Ada Hasil"}
                   </h2>
                 </div>
               </div>
 
               {result && (
-                <span className="px-3 py-1 rounded bg-light-secondary-container text-navy font-mono text-[11px]">
-                  {result.total_candidates} kombinasi diuji
+                <span className="px-3 py-1 rounded bg-light-secondary-container text-navy font-mono text-xs">
+                  {result.total_candidates} kandidat
                 </span>
               )}
             </header>
 
             <p className="font-body text-sm text-light-on-surface bg-light-surface-container-low p-3 rounded border border-light-outline-variant">
               {result
-                ? `${result.optimization_method}: kandidat diranking berdasarkan empat target prediksi dan weighted score.`
-                : "Jalankan optimasi untuk mengirim input ke ML backend dan melihat rekomendasi."}
+                ? `${result.optimization_method} — ${result.pareto_candidate_count} kandidat berada pada Pareto front.`
+                : "Jalankan optimasi untuk mendapatkan rekomendasi parameter dan prediksi karakteristik material."}
             </p>
 
-            {best && (
-              <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {[
-                    ["Suhu Rekomendasi", best.graphitization_temp_C, "°C"],
-                    ["Waktu Tahan", best.graphitization_time_min, "mnt"],
-                    ["Heating Rate", best.heating_rate_C_min, "°C/min"],
-                    ["Katalis Besi (Fe)", best.iron_catalyst_ratio_pct, "%"],
-                  ].map(([label, value, unit]) => (
-                    <div
-                      key={String(label)}
-                      className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant"
-                    >
-                      <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                        {label}
-                      </span>
-
-                      <span className="font-mono text-base font-semibold text-navy">
-                        {value} {unit}
-                      </span>
-                    </div>
-                  ))}
+            {/* BEST PARAMETER */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {[
+                ["Suhu", best?.graphitization_temp_C, "°C"],
+                ["Waktu", best?.graphitization_time_min, "min"],
+                ["Heating Rate", best?.heating_rate_C_min, "°C/min"],
+                ["Katalis Fe", best?.iron_catalyst_ratio_pct, "%"],
+              ].map(([label, value, unit]) => (
+                <div
+                  key={String(label)}
+                  className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant"
+                >
+                  <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
+                    {label}
+                  </span>
+                  <span className="font-mono text-base font-semibold text-navy">
+                    {value ?? "-"} {unit}
+                  </span>
                 </div>
+              ))}
+            </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {renderCandidateMetrics(best).map((metric) => (
-                    <div
-                      key={metric.label}
-                      className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant"
-                    >
-                      <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                        {metric.label}
-                      </span>
-
-                      <span className="font-mono text-base font-semibold text-navy">
-                        {metric.value} {metric.unit}
-                      </span>
-                    </div>
-                  ))}
+            {/* PREDICTION METRICS */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {metricCards.map((metric) => (
+                <div
+                  key={metric.label}
+                  className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant"
+                >
+                  <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
+                    {metric.label}
+                  </span>
+                  <span
+                    className={`font-mono text-base font-bold ${metric.color}`}
+                  >
+                    {metric.value !== undefined
+                      ? Number(metric.value).toFixed(2)
+                      : "-"}{" "}
+                    <span className="text-xs font-normal">{metric.unit}</span>
+                  </span>
                 </div>
+              ))}
+            </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-                    <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                      Weighted Score
-                    </span>
+            {/* SCORE */}
+            <div className="rounded bg-light-primary-container p-4">
+              <span className="font-label text-xs text-light-on-primary-container">
+                Weighted Score Kandidat Terbaik
+              </span>
+              <p className="font-mono text-2xl font-bold text-light-on-primary-container">
+                {best?.weighted_score !== undefined
+                  ? best.weighted_score.toFixed(4)
+                  : "-"}
+              </p>
+            </div>
 
-                    <span className="font-mono text-xl font-bold text-navy">
-                      {best.weighted_score.toFixed(4)}
-                    </span>
-
-                    <p className="text-xs text-light-on-surface-variant mt-1">
-                      Skor relatif kandidat, bukan persentase keberhasilan.
-                    </p>
-                  </div>
-
-                  <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-                    <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                      Pareto Status
-                    </span>
-
-                    <span className="font-mono text-xl font-bold text-navy">
-                      {best.is_pareto_optimal ? "Pareto Optimal" : "Non-Pareto"}
-                    </span>
-
-                    <p className="text-xs text-light-on-surface-variant mt-1">
-                      {result.pareto_candidate_count} kandidat Pareto dari{" "}
-                      {result.total_candidates} kandidat.
-                    </p>
-                  </div>
-                </div>
-              </>
-            )}
-
+            {/* TOP CANDIDATES TABLE */}
             <div className="overflow-x-auto rounded border border-light-outline-variant">
               <table className="w-full text-left border-collapse">
                 <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
@@ -468,14 +422,12 @@ export default function AiOptimizationPage() {
                     {[
                       "Rank",
                       "Suhu °C",
-                      "Waktu mnt",
+                      "Waktu min",
                       "Heating Rate",
                       "Fe %",
                       "Purity %",
                       "Yield %",
                       "Energy",
-                      "Iron %",
-                      "Score",
                       "Pareto",
                     ].map((h) => (
                       <th
@@ -489,50 +441,34 @@ export default function AiOptimizationPage() {
                 </thead>
 
                 <tbody className="divide-y divide-light-outline-variant">
-                  {result?.top_candidates.map((c, i) => (
+                  {candidateRows.map((c, i) => (
                     <tr
                       key={`${c.graphitization_temp_C}-${c.graphitization_time_min}-${c.heating_rate_C_min}-${c.iron_catalyst_ratio_pct}`}
                     >
                       <td className="px-3 py-2 font-mono text-sm">{i + 1}</td>
-
                       <td className="px-3 py-2 font-mono text-sm">
                         {c.graphitization_temp_C}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm">
                         {c.graphitization_time_min}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm">
                         {c.heating_rate_C_min}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm">
                         {c.iron_catalyst_ratio_pct}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm font-bold text-light-primary">
                         {c.carbon_purity_pct.toFixed(2)}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm">
                         {c.production_yield_pct.toFixed(2)}
                       </td>
-
                       <td className="px-3 py-2 font-mono text-sm">
-                        {c.energy_consumption_kWh_kg.toFixed(3)}
+                        {c.energy_consumption_kWh_kg.toFixed(2)}
                       </td>
-
-                      <td className="px-3 py-2 font-mono text-sm">
-                        {c.residual_iron_pct.toFixed(3)}
-                      </td>
-
-                      <td className="px-3 py-2 font-mono text-sm">
-                        {c.weighted_score.toFixed(4)}
-                      </td>
-
-                      <td className="px-3 py-2 text-xs whitespace-nowrap">
-                        {c.is_pareto_optimal ? "Yes" : "No"}
+                      <td className="px-3 py-2 text-center">
+                        {c.is_pareto_optimal ? "✓" : "-"}
                       </td>
                     </tr>
                   ))}
@@ -540,7 +476,7 @@ export default function AiOptimizationPage() {
                   {!result && (
                     <tr>
                       <td
-                        colSpan={11}
+                        colSpan={9}
                         className="px-4 py-8 text-center text-sm text-light-on-surface-variant"
                       >
                         Hasil kandidat muncul setelah optimasi dijalankan.
@@ -551,36 +487,27 @@ export default function AiOptimizationPage() {
               </table>
             </div>
 
+            {/* EXPLANATION */}
             <div className="rounded bg-light-surface-container-low border border-light-outline-variant p-4 flex flex-col gap-1.5">
               <h3 className="font-label text-xs font-semibold text-navy flex items-center gap-1.5">
                 <Lightbulb className="w-4 h-4 text-light-primary" />
-                Why this recommendation?
+                Metode Optimasi
               </h3>
-
               <p className="font-body text-sm text-light-on-surface-variant">
                 {result
-                  ? `Optimizer mengevaluasi ${result.total_candidates} kombinasi. Kandidat terbaik dipilih berdasarkan weighted score dari purity, yield, energy consumption, dan residual iron.`
-                  : "Optimizer akan mengevaluasi kombinasi suhu, waktu tahan, heating rate, dan rasio katalis Fe menggunakan model multi-output ML."}
+                  ? `Optimizer mengevaluasi ${result.total_candidates} kombinasi parameter dan mengurutkan kandidat berdasarkan Pareto optimality serta weighted score.`
+                  : "Optimizer mengevaluasi kombinasi suhu, waktu tahan, heating rate, dan rasio katalis Fe."}
               </p>
-
-              {result && (
-                <p className="font-body text-xs text-light-on-surface-variant mt-1">
-                  Bobot: Purity {result.objective_weights.carbon_purity_pct} |
-                  Yield {result.objective_weights.production_yield_pct} | Energy{" "}
-                  {result.objective_weights.energy_consumption_kWh_kg} | Iron{" "}
-                  {result.objective_weights.residual_iron_pct}
-                </p>
-              )}
             </div>
 
+            {/* WARNING */}
             <div className="rounded bg-warning-container border border-warning p-4 flex items-start gap-3 text-on-warning-container">
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-
               <p className="font-body text-sm font-medium leading-relaxed">
-                {result?.warning ?? "Data model saat ini merupakan prototipe."}{" "}
-                Prediksi berbasis data sintetis dan belum tervalidasi eksperimen
-                laboratorium. Weighted score merupakan metrik keputusan
-                prototipe, bukan jaminan performa material.
+                {result?.warning ??
+                  "SISIQ saat ini merupakan prototype berbasis data sintetis."}{" "}
+                Hasil belum tervalidasi melalui eksperimen laboratorium dan
+                tidak boleh dianggap sebagai jaminan performa material.
               </p>
             </div>
           </article>

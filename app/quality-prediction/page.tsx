@@ -9,19 +9,19 @@ import {
 } from "@/lib/sisiq-api";
 
 const initialInput: MaterialInput = {
-  precursor_moisture_pct: 8.5,
-  precursor_ash_pct: 12,
-  precursor_mineral_pct: 10,
-  precursor_organic_pct: 75,
-  precarbonization_temp_C: 450,
+  precursor_moisture_pct: 8.0,
+  precursor_ash_pct: 10.0,
+  precursor_mineral_pct: 15.0,
+  precursor_organic_pct: 67.0,
+  precarbonization_temp_C: 500,
   precarbonization_time_min: 60,
   graphitization_temp_C: 900,
-  graphitization_time_min: 90,
+  graphitization_time_min: 120,
   heating_rate_C_min: 5,
   iron_catalyst_ratio_pct: 10,
-  atmosphere: "Nitrogen",
-  demineralization_method: "Water",
-  purification_method: "Acid Washing",
+  atmosphere: "argon",
+  demineralization_method: "acid",
+  purification_method: "acid",
 };
 
 export default function MaterialQualityPredictionPage() {
@@ -192,8 +192,8 @@ export default function MaterialQualityPredictionPage() {
               onChange={(e) => updateInput("atmosphere", e.target.value)}
               className="rounded-md border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-sm text-navy"
             >
-              <option value="Nitrogen">Nitrogen</option>
-              <option value="Argon">Argon</option>
+              <option value="argon">Argon</option>
+              <option value="nitrogen">Nitrogen</option>
             </select>
           </label>
 
@@ -209,9 +209,9 @@ export default function MaterialQualityPredictionPage() {
               }
               className="rounded-md border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-sm text-navy"
             >
-              <option value="Water">Water</option>
-              <option value="Acid Washing">Acid Washing</option>
-              <option value="Unknown">Unknown</option>
+              <option value="acid">Acid</option>
+              <option value="water">Water</option>
+              <option value="unknown">Unknown</option>
             </select>
           </label>
 
@@ -227,9 +227,9 @@ export default function MaterialQualityPredictionPage() {
               }
               className="rounded-md border border-light-outline-variant bg-light-surface-container-low px-3 py-2 text-sm text-navy"
             >
-              <option value="Acid Washing">Acid Washing</option>
-              <option value="Water">Water</option>
-              <option value="Unknown">Unknown</option>
+              <option value="acid">Acid</option>
+              <option value="water">Water</option>
+              <option value="unknown">Unknown</option>
             </select>
           </label>
         </div>

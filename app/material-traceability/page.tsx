@@ -1,286 +1,625 @@
 'use client';
 
-import React, { useState } from 'react';
-import { CheckCircle2, QrCode } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  RefreshCw,
+  Copy,
+  Check,
+  QrCode,
+  FlaskConical,
+  Cpu,
+  FileText,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
-import { TRACEABILITY_BATCHES } from '@/lib/scalecarb-data';
+import {
+  getPredictionHistory,
+  getLabResults,
+  PredictionHistoryItem,
+  LabResultItem,
+} from '@/lib/sisiq-api';
 
-// Deterministic 11x11 visual QR matrix for Passport Card (zero custom SVG icons)
-const QR_MATRIX_048 = [
-  [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1],
-  [1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1],
-  [1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1],
-  [0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0],
-  [1, 0, 1, 1, 2, 1, 0, 1, 1, 0, 1],
-  [0, 1, 0, 0, 1, 2, 1, 0, 0, 1, 0],
-  [1, 1, 0, 1, 0, 1, 2, 1, 0, 1, 1],
-  [0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0],
-  [1, 1, 1, 0, 2, 1, 0, 1, 2, 1, 0],
-  [1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 1],
-  [1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
-];
+type ProvenanceType = 'ai_prediction';
+type StageState = 'completed' | 'not_recorded';
 
-const QR_MATRIX_045 = [
-  [1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1],
-  [1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1],
-  [1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1],
-  [0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0],
-  [0, 1, 1, 0, 2, 0, 1, 1, 0, 1, 0],
-  [1, 0, 0, 1, 1, 2, 0, 0, 1, 0, 1],
-  [1, 1, 0, 1, 0, 1, 2, 1, 1, 0, 0],
-  [0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0],
-  [1, 1, 1, 0, 0, 2, 1, 0, 2, 0, 1],
-  [1, 0, 1, 0, 1, 0, 1, 1, 0, 2, 0],
-  [1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1],
-];
+interface PassportStage {
+  step: string;
+  title: string;
+  state: StageState;
+  detail: string;
+}
 
-export default function DigitalMaterialTraceabilityPage() {
-  const [selectedBatchId, setSelectedBatchId] = useState(TRACEABILITY_BATCHES[0].batchId);
-  const [selectedStageStep, setSelectedStageStep] = useState('09');
+interface MaterialPassport {
+  id: string;
+  shortId: string;
+  provenance: ProvenanceType;
+  validationStatus: 'Menunggu Uji Lab' | 'Hasil Lab Tersimpan';
+  createdAt: string;
+  feedstockSource: string;
+  modelName: string;
+  processParams: {
+    temperatureC?: number;
+    timeMin?: number;
+    feCatalystPct?: number;
+    heatingRate?: number;
+  };
+  aiPredictions: {
+    carbonPurityPct?: number;
+    yieldPct?: number;
+    energyKwhPerKg?: number;
+    betSurfaceArea?: number;
+  };
+  labResult: {
+    score: number;
+    provenance: string;
+    updatedAt?: string;
+  } | null;
+  stages: PassportStage[];
+}
 
-  const activeTrace =
-    TRACEABILITY_BATCHES.find((t) => t.batchId === selectedBatchId) ??
-    TRACEABILITY_BATCHES[0];
+function mapPredictionToPassport(
+  item: PredictionHistoryItem,
+  index: number,
+  labMap: Map<string, LabResultItem>
+): MaterialPassport {
+  const input = item.input_data || {};
+  const pred = item.predictions || {};
+  const shortId = `PRED-${String(item.id).slice(0, 6).toUpperCase() || index + 1}`;
+  const savedLab = labMap.get(item.id);
 
-  const activeStage =
-    activeTrace.stages.find((s) => s.step === selectedStageStep) ??
-    activeTrace.stages[activeTrace.stages.length - 1];
+  const tempC =
+    input.temperature_c !== undefined ? Number(input.temperature_c) : undefined;
+  const timeMin =
+    input.time_min !== undefined ? Number(input.time_min) : undefined;
+  const fePct =
+    input.fe_catalyst_pct !== undefined
+      ? Number(input.fe_catalyst_pct)
+      : undefined;
 
-  const qrMatrix =
-    activeTrace.batchId === 'SC-2026-045' ? QR_MATRIX_045 : QR_MATRIX_048;
+  return {
+    id: item.id,
+    shortId,
+    provenance: 'ai_prediction',
+    validationStatus: savedLab ? 'Hasil Lab Tersimpan' : 'Menunggu Uji Lab',
+    createdAt: item.created_at
+      ? new Date(item.created_at).toLocaleString('id-ID')
+      : '—',
+    feedstockSource: String(
+      input.raw_material_source ?? 'Sisik Ikan (Input Prediksi AI)'
+    ),
+    modelName: item.model ?? 'Hybrid Final Model',
+    processParams: {
+      temperatureC: tempC,
+      timeMin,
+      feCatalystPct: fePct,
+      heatingRate:
+        input.heating_rate_c_min !== undefined
+          ? Number(input.heating_rate_c_min)
+          : undefined,
+    },
+    aiPredictions: {
+      carbonPurityPct:
+        pred.carbon_purity_pct !== undefined
+          ? Number(pred.carbon_purity_pct)
+          : undefined,
+      yieldPct:
+        pred.yield_pct !== undefined ? Number(pred.yield_pct) : undefined,
+      energyKwhPerKg:
+        pred.energy_kwh_per_kg !== undefined
+          ? Number(pred.energy_kwh_per_kg)
+          : undefined,
+      betSurfaceArea:
+        pred.bet_surface_area_m2_g !== undefined
+          ? Number(pred.bet_surface_area_m2_g)
+          : undefined,
+    },
+    labResult: savedLab
+      ? {
+          score: Number(savedLab.lab_score),
+          provenance: savedLab.provenance || 'manual_lab_entry',
+          updatedAt: savedLab.updated_at || savedLab.created_at,
+        }
+      : null,
+    stages: [
+      {
+        step: '01',
+        title: 'Asesmen Bahan Baku',
+        state: 'not_recorded',
+        detail: 'Belum tercatat (belum ada tautan batch ID ke raw_material_assessments).',
+      },
+      {
+        step: '02',
+        title: 'Parameter Proses & Prediksi AI',
+        state: 'completed',
+        detail: `Tercatat di Supabase: ${tempC ?? '—'}°C · ${timeMin ?? '—'} mnt · Fe ${fePct ?? '—'}%.`,
+      },
+      {
+        step: '03',
+        title: 'Uji Laboratorium Aktual',
+        state: savedLab ? 'completed' : 'not_recorded',
+        detail: savedLab
+          ? `Skor lab manual tersimpan: ${Number(savedLab.lab_score).toFixed(1)} / 100 (${savedLab.provenance || 'manual_lab_entry'}).`
+          : 'Belum tercatat (input skor lab manual melalui Batch Monitoring).',
+      },
+      {
+        step: '04',
+        title: 'Log Produksi & Skala Pilot',
+        state: 'not_recorded',
+        detail: 'Belum tercatat.',
+      },
+    ],
+  };
+}
+
+function getProvenanceBadge() {
+  return {
+    label: 'Prediksi AI (synthetic_prototype)',
+    classes: 'bg-light-primary-container text-light-on-primary-container',
+  };
+}
+
+function getStageBadge(state: StageState) {
+  switch (state) {
+    case 'completed':
+      return {
+        label: 'Tercatat',
+        classes: 'bg-success-container text-on-success-container',
+        icon: CheckCircle2,
+      };
+    case 'not_recorded':
+      return {
+        label: 'Belum Tercatat',
+        classes: 'bg-light-surface-container text-light-on-surface-variant',
+        icon: Clock,
+      };
+  }
+}
+
+export default function DigitalMaterialPassportPage() {
+  const [predictionItems, setPredictionItems] = useState<PredictionHistoryItem[]>([]);
+  const [labItems, setLabItems] = useState<LabResultItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copiedType, setCopiedType] = useState<'id' | 'link' | null>(null);
+
+  const loadPassports = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [predRes, labRes] = await Promise.allSettled([
+        getPredictionHistory(50),
+        getLabResults(200),
+      ]);
+
+      if (predRes.status === 'rejected') {
+        throw predRes.reason;
+      }
+
+      setPredictionItems(predRes.value.items ?? []);
+      setLabItems(
+        labRes.status === 'fulfilled' ? labRes.value.items ?? [] : []
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat riwayat batch dari backend.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadPassports();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadPassports]);
+
+  const labMap = useMemo(() => {
+    const map = new Map<string, LabResultItem>();
+    for (const item of labItems) {
+      map.set(item.prediction_id, item);
+    }
+    return map;
+  }, [labItems]);
+
+  const passports = useMemo(
+    () => predictionItems.map((item, idx) => mapPredictionToPassport(item, idx, labMap)),
+    [predictionItems, labMap]
+  );
+
+  useEffect(() => {
+    if (loading || typeof window === 'undefined') return;
+    const timer = setTimeout(() => {
+      if (passports.length === 0) {
+        setSelectedId(null);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const batchParam = params.get('batch');
+      if (batchParam) {
+        const found = passports.find(
+          (p) => p.id === batchParam || p.shortId === batchParam
+        );
+        if (found) {
+          setSelectedId(found.id);
+          return;
+        }
+      }
+      if (!selectedId || !passports.some((p) => p.id === selectedId)) {
+        setSelectedId(passports[0].id);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loading, passports, selectedId]);
+
+  const activePassport = passports.find((p) => p.id === selectedId) ?? passports[0];
+  const provenanceBadge = getProvenanceBadge();
+
+  const handleCopy = async (type: 'id' | 'link') => {
+    if (typeof window === 'undefined' || !activePassport) return;
+    const text =
+      type === 'id'
+        ? activePassport.shortId
+        : `${window.location.origin}/material-traceability?batch=${encodeURIComponent(
+            activePassport.id
+          )}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch {
+      // Ignore clipboard errors in restricted contexts
+    }
+  };
 
   return (
     <AppShell
-      title="Ketertelusuran Material Digital"
-      subtitle="Siklus hidup 9 tahap & Paspor Material Digital untuk batch bio-karbon SISIQ"
-      statusText="Paspor Material QR"
+      title="Digital Material Passport"
+      subtitle="Lacak identitas batch, sumber bahan baku, riwayat proses, properti material, dan status validasi"
+      statusText={activePassport ? activePassport.validationStatus : 'Belum Ada Data'}
     >
-      {/* 9-Stage Lifecycle Stepper */}
+      {error && (
+        <div
+          role="alert"
+          className="bg-light-error-container text-light-on-error-container rounded-md border border-light-error p-4 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 shrink-0" />
+            <p className="font-body text-sm">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadPassports}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface text-navy font-label text-xs font-semibold hover:bg-light-surface-container transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {!loading && !activePassport ? (
+        <section className="bg-light-surface rounded-md border border-light-outline-variant p-8 text-center flex flex-col items-center gap-2">
+          <h2 className="font-headline text-lg font-semibold text-navy">
+            Belum Ada Batch Prediksi di Supabase
+          </h2>
+          <p className="font-body text-sm text-light-on-surface-variant max-w-xl">
+            Jalankan modul Quality Prediction terlebih dahulu untuk menyimpan record prediksi ke Supabase agar paspor material dapat ditampilkan di sini.
+          </p>
+        </section>
+      ) : activePassport ? (
+      <>
+      {/* Passport Overview + QR Access */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <article className="lg:col-span-2 bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-headline text-xl font-bold text-navy font-mono">
+                  {activePassport.shortId}
+                </h2>
+                <span
+                  className={`px-2.5 py-0.5 rounded font-label text-[11px] font-semibold ${provenanceBadge.classes}`}
+                >
+                  {provenanceBadge.label}
+                </span>
+                <span className="px-2.5 py-0.5 rounded bg-warning-container text-on-warning-container font-label text-[11px] font-semibold">
+                  {activePassport.validationStatus}
+                </span>
+              </div>
+              <p className="font-body text-xs text-light-on-surface-variant mt-1">
+                Dibuat: {activePassport.createdAt} · Model: {activePassport.modelName}
+              </p>
+            </div>
+          </header>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-light-outline-variant">
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
+                Sumber Bahan Baku
+              </span>
+              <span className="font-body text-sm text-navy font-medium">
+                {activePassport.feedstockSource}
+              </span>
+            </div>
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
+                Parameter Proses
+              </span>
+              <span className="font-mono text-[13px] text-navy tabular-nums">
+                {activePassport.processParams.temperatureC !== undefined
+                  ? `${activePassport.processParams.temperatureC}°C · ${
+                      activePassport.processParams.timeMin ?? '—'
+                    } mnt · Fe ${
+                      activePassport.processParams.feCatalystPct ?? '—'
+                    }%`
+                  : 'Belum tercatat (Demo Simulasi)'}
+              </span>
+            </div>
+          </div>
+        </article>
+
+        {/* QR / Shareable Passport Access */}
+        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container text-navy shrink-0">
+              <QrCode className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="font-title text-sm font-semibold text-navy">
+                Akses Paspor Batch
+              </h3>
+              <p className="font-body text-xs text-light-on-surface-variant mt-0.5">
+                Tautan membuka paspor batch ini di SISIQ. QR visual bersifat placeholder demo.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => handleCopy('id')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container-low font-label text-xs font-semibold text-navy transition-colors"
+            >
+              {copiedType === 'id' ? (
+                <Check className="w-3.5 h-3.5 text-success" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              {copiedType === 'id' ? 'ID Tersalin' : 'Salin ID Batch'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopy('link')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary font-label text-xs font-semibold transition-colors"
+            >
+              {copiedType === 'link' ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <FileText className="w-3.5 h-3.5" />
+              )}
+              {copiedType === 'link' ? 'Link Tersalin' : 'Salin Link Paspor'}
+            </button>
+          </div>
+        </article>
+      </section>
+
+      {/* Process Lifecycle / Timeline */}
+      <section className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
+        <header>
+          <h2 className="font-headline text-lg font-semibold text-navy">
+            Linimasa Siklus Hidup Batch
+          </h2>
+          <p className="font-body text-xs text-light-on-surface-variant">
+            Menampilkan tahap yang benar-benar tercatat di database dan membedakan tahap yang belum tercatat atau simulasi
+          </p>
+        </header>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          {activePassport.stages.map((stage) => {
+            const badge = getStageBadge(stage.state);
+            const Icon = badge.icon;
+            return (
+              <div
+                key={stage.step}
+                className="p-4 rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-light-primary">
+                    Tahap {stage.step}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-label text-[10px] font-semibold ${badge.classes}`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    {badge.label}
+                  </span>
+                </div>
+                <h3 className="font-title text-sm font-semibold text-navy">
+                  {stage.title}
+                </h3>
+                <p className="font-body text-xs text-light-on-surface-variant leading-relaxed">
+                  {stage.detail}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Material Properties & Validation */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* AI-Predicted Properties */}
+        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
+          <header className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-light-primary" />
+              <h2 className="font-title text-base font-semibold text-navy">
+                Properti Prediksi AI
+              </h2>
+            </div>
+            <span className="px-2.5 py-0.5 rounded bg-light-primary-container text-light-on-primary-container font-label text-[11px] font-semibold">
+              Prediksi AI · scientific_validation: false
+            </span>
+          </header>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] text-light-on-surface-variant block">
+                Carbon Purity
+              </span>
+              <span className="font-mono text-lg font-bold text-navy tabular-nums">
+                {activePassport.aiPredictions.carbonPurityPct !== undefined
+                  ? `${activePassport.aiPredictions.carbonPurityPct.toFixed(1)}%`
+                  : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] text-light-on-surface-variant block">
+                Rendemen (Yield)
+              </span>
+              <span className="font-mono text-lg font-bold text-navy tabular-nums">
+                {activePassport.aiPredictions.yieldPct !== undefined
+                  ? `${activePassport.aiPredictions.yieldPct.toFixed(1)}%`
+                  : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] text-light-on-surface-variant block">
+                Estimasi Energi
+              </span>
+              <span className="font-mono text-lg font-bold text-navy tabular-nums">
+                {activePassport.aiPredictions.energyKwhPerKg !== undefined
+                  ? `${activePassport.aiPredictions.energyKwhPerKg.toFixed(1)} kWh/kg`
+                  : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded bg-light-surface-container-low">
+              <span className="font-label text-[11px] text-light-on-surface-variant block">
+                Luas Permukaan BET
+              </span>
+              <span className="font-mono text-lg font-bold text-navy tabular-nums">
+                {activePassport.aiPredictions.betSurfaceArea !== undefined
+                  ? `${activePassport.aiPredictions.betSurfaceArea.toFixed(0)} m²/g`
+                  : '—'}
+              </span>
+            </div>
+          </div>
+        </article>
+
+        {/* Actual Lab Results */}
+        <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
+          <header className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-5 h-5 text-navy" />
+              <h2 className="font-title text-base font-semibold text-navy">
+                Hasil Uji Laboratorium Aktual
+              </h2>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded font-label text-[11px] font-semibold ${
+                activePassport.labResult
+                  ? 'bg-success-container text-on-success-container'
+                  : 'bg-warning-container text-on-warning-container'
+              }`}
+            >
+              {activePassport.labResult ? 'Hasil Lab Tersimpan' : 'Belum Tercatat'}
+            </span>
+          </header>
+
+          {activePassport.labResult ? (
+            <div className="p-4 rounded border border-light-primary bg-light-surface-container-low flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-label text-xs text-light-on-surface-variant">
+                  Skor Kualitas Lab (Input Manual)
+                </span>
+                <span className="font-mono text-2xl font-bold text-navy tabular-nums">
+                  {activePassport.labResult.score.toFixed(1)} / 100
+                </span>
+              </div>
+              <p className="font-body text-xs text-light-on-surface-variant">
+                Sumber: <span className="font-mono">{activePassport.labResult.provenance}</span>
+                {activePassport.labResult.updatedAt
+                  ? ` · Diperbarui: ${new Date(
+                      activePassport.labResult.updatedAt
+                    ).toLocaleString('id-ID')}`
+                  : ''}
+              </p>
+            </div>
+          ) : (
+            <div className="p-4 rounded border border-dashed border-light-outline-variant bg-light-surface-container-low flex flex-col gap-1">
+              <p className="font-body text-sm text-navy font-medium">
+                Belum ada data uji laboratorium tersimpan untuk batch ini.
+              </p>
+              <p className="font-body text-xs text-light-on-surface-variant">
+                Untuk mencatat skor uji lab manual, gunakan halaman Batch Monitoring. Nilai prediksi AI tidak ditampilkan sebagai hasil uji lab aktual.
+              </p>
+            </div>
+          )}
+        </article>
+      </section>
+
+      {/* Traceability Table / Batch Selector */}
       <section className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-headline text-lg font-semibold text-navy">
-              Siklus Hidup Material SISIQ (Batch {activeTrace.batchId})
+              Daftar Batch & Riwayat Paspor
             </h2>
             <p className="font-body text-xs text-light-on-surface-variant">
-              Pelacakan ujung-ke-ujung dari pengumpulan limbah sisik ikan hingga pengujian material anoda
+              Pilih baris untuk membuka paspor batch terkait (sumber: Supabase prediction_history & template demo)
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded bg-success-container text-on-success-container font-label text-[11px] font-semibold">
-            9 / 9 Tahap Selesai
-          </span>
         </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-9 gap-2">
-          {activeTrace.stages.map((stage) => {
-            const isSelected = stage.step === activeStage.step;
-            return (
-              <button
-                key={stage.step}
-                type="button"
-                onClick={() => setSelectedStageStep(stage.step)}
-                className={`text-left p-2.5 rounded flex flex-col gap-1 transition-colors border ${
-                  isSelected
-                    ? 'bg-light-primary text-light-on-primary border-light-primary'
-                    : 'bg-light-surface-container-low border-light-primary/60 hover:bg-light-surface-container'
-                }`}
-              >
-                <span
-                  className={`font-mono text-[11px] ${
-                    isSelected ? 'text-light-inverse-primary' : 'text-light-primary'
-                  }`}
-                >
-                  {stage.step}
-                </span>
-                <span
-                  className={`font-label text-[11px] font-semibold leading-snug ${
-                    isSelected ? 'text-light-on-primary' : 'text-navy'
-                  }`}
-                >
-                  {stage.title}
-                </span>
-                <span
-                  className={`font-body text-xs ${
-                    isSelected ? 'opacity-90' : 'text-light-on-surface-variant'
-                  }`}
-                >
-                  {stage.summary}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Selected Stage Inspection Strip */}
-        <div className="rounded bg-light-surface-container-low border border-light-outline-variant p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-light-primary shrink-0 mt-0.5" />
-            <div>
-              <p className="font-label text-xs font-semibold text-navy">
-                Tahap {activeStage.step}: {activeStage.title}
-              </p>
-              <p className="font-body text-xs text-light-on-surface-variant mt-0.5">
-                {activeStage.detail}
-              </p>
-            </div>
-          </div>
-          <span className="font-mono text-[11px] text-navy bg-light-surface px-2.5 py-1 rounded border border-light-outline-variant whitespace-nowrap">
-            Penanggung Jawab: {activeStage.operator}
-          </span>
-        </div>
-      </section>
-
-      {/* Two Column: Digital Material Passport Card + Batch Metadata & Environmental Impact */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left: Digital Material Passport Card with QR Code (5 cols) */}
-        <article className="lg:col-span-5 bg-navy text-on-navy rounded-md p-6 flex flex-col justify-between gap-4">
-          <header className="flex items-start justify-between gap-2 border-b border-navy-muted pb-4">
-            <div>
-              <span className="font-label text-[11px] font-semibold text-light-inverse-primary tracking-wide block">
-                Paspor Material Digital
-              </span>
-              <h2 className="font-headline text-xl font-semibold text-on-navy">
-                {activeTrace.batchId}
-              </h2>
-              <p className="font-body text-xs text-light-inverse-on-surface opacity-85 mt-0.5">
-                {activeTrace.materialTitle}
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-[11px] font-semibold whitespace-nowrap">
-              {activeTrace.verificationLabel}
-            </span>
-          </header>
-
-          <div className="flex items-center gap-4 bg-light-surface text-navy p-4 rounded">
-            {/* Deterministic Matrix QR Pattern */}
-            <div
-              className="w-24 h-24 p-1.5 bg-white border border-light-outline-variant rounded shrink-0 grid grid-cols-11 grid-rows-11 gap-[1px]"
-              role="img"
-              aria-label={`Kode QR Paspor Material Digital ${activeTrace.batchId}`}
-            >
-              {qrMatrix.flatMap((row, rIdx) =>
-                row.map((cell, cIdx) => (
-                  <div
-                    key={`${rIdx}-${cIdx}`}
-                    className={
-                      cell === 1
-                        ? 'bg-navy'
-                        : cell === 2
-                        ? 'bg-light-primary'
-                        : 'bg-white'
-                    }
-                  />
-                ))
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <QrCode className="w-3.5 h-3.5 text-light-primary shrink-0" />
-                <span className="font-label text-xs font-semibold text-navy">
-                  Pindai QR untuk Audit
-                </span>
-              </div>
-              <p className="font-body text-xs text-light-on-surface-variant leading-snug">
-                Secara konseptual memberikan akses cepat ke asal limbah, parameter grafitisasi, dan jejak karbon bagi mitra baterai.
-              </p>
-              <span className="font-mono text-[11px] text-light-primary">
-                ID: {activeTrace.passportCode}
-              </span>
-            </div>
-          </div>
-
-          <footer className="grid grid-cols-2 gap-3 pt-3 border-t border-navy-muted text-xs">
-            <div>
-              <span className="text-light-inverse-primary block font-label text-[11px] font-semibold">
-                Tanggal Proses
-              </span>
-              <span className="font-mono text-[13px]">{activeTrace.processDate}</span>
-            </div>
-            <div>
-              <span className="text-light-inverse-primary block font-label text-[11px] font-semibold">
-                Asal Bahan Baku
-              </span>
-              <span className="font-body text-sm">{activeTrace.origin}</span>
-            </div>
-          </footer>
-        </article>
-
-        {/* Right: Batch History, Process, Energy, Yield & Environmental Impact (7 cols) */}
-        <section className="lg:col-span-7 bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col justify-between gap-4">
-          <header className="border-b border-light-outline-variant pb-4">
-            <h2 className="font-headline text-lg font-semibold text-navy">
-              Detail Ketertelusuran &amp; Dampak Lingkungan
-            </h2>
-            <p className="font-body text-xs text-light-on-surface-variant mt-0.5">
-              Ringkasan parameter proses, energi, hasil uji kualitas, serta manfaat keberlanjutan (simulasi)
-            </p>
-          </header>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-              <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                Parameter Proses Utama
-              </span>
-              <span className="font-mono text-[13px] text-navy tabular-nums">
-                {activeTrace.mainParameters}
-              </span>
-            </div>
-            <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-              <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                Penggunaan Energi &amp; Rendemen
-              </span>
-              <span className="font-mono text-[13px] text-navy tabular-nums">
-                {activeTrace.energyAndYield}
-              </span>
-            </div>
-            <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-              <span className="font-label text-[11px] font-semibold text-light-on-surface-variant block">
-                Hasil Uji Kualitas Lab
-              </span>
-              <span className="font-mono text-[13px] text-light-primary tabular-nums">
-                {activeTrace.labResultsSummary}
-              </span>
-            </div>
-            <div className="p-3 rounded bg-success-container border border-light-primary">
-              <span className="font-label text-[11px] font-semibold text-on-success-container block">
-                Dampak Lingkungan (Simulasi)
-              </span>
-              <span className="font-mono text-[13px] text-on-success-container tabular-nums">
-                {activeTrace.environmentalImpact}
-              </span>
-            </div>
-          </div>
-
-          {/* Batch Traceability History */}
-          <div className="overflow-x-auto rounded border border-light-outline-variant">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+        <div className="overflow-x-auto rounded border border-light-outline-variant">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+              <tr>
+                <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
+                  Batch ID
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
+                  Sumber Data
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
+                  Tanggal
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
+                  Bahan Baku
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-light-outline-variant">
+              {loading ? (
                 <tr>
-                  <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
-                    Batch ID
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
-                    Tanggal
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
-                    Asal Limbah
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
-                    Energi
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 font-label text-xs font-semibold text-navy">
-                    Rendemen
-                  </th>
+                  <td colSpan={5} className="px-4 py-6 text-center font-body text-sm text-light-on-surface-variant">
+                    Memuat riwayat batch dari Supabase...
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant">
-                {TRACEABILITY_BATCHES.map((row) => {
-                  const isCurrent = row.batchId === activeTrace.batchId;
+              ) : passports.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center font-body text-sm text-light-on-surface-variant">
+                    Belum ada riwayat batch di Supabase prediction_history.
+                  </td>
+                </tr>
+              ) : (
+                passports.map((row) => {
+                  const isCurrent = row.id === activePassport.id;
+                  const badge = getProvenanceBadge();
                   return (
                     <tr
-                      key={row.batchId}
-                      onClick={() => setSelectedBatchId(row.batchId)}
+                      key={row.id}
+                      onClick={() => setSelectedId(row.id)}
                       className={`cursor-pointer transition-colors ${
                         isCurrent
                           ? 'bg-light-primary-container/40'
@@ -288,28 +627,34 @@ export default function DigitalMaterialTraceabilityPage() {
                       }`}
                     >
                       <td className="px-4 py-2.5 font-mono text-[13px] text-navy font-semibold whitespace-nowrap">
-                        {row.batchId}
+                        {row.shortId}
+                      </td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded font-label text-[10px] font-semibold ${badge.classes}`}
+                        >
+                          Supabase: prediction_history
+                        </span>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[11px] text-light-on-surface-variant whitespace-nowrap">
-                        {row.processDate}
+                        {row.createdAt}
                       </td>
-                      <td className="px-4 py-2.5 font-body text-sm">
-                        {row.sourceShort}
+                      <td className="px-4 py-2.5 font-body text-sm text-light-on-surface">
+                        {row.feedstockSource}
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-[13px] tabular-nums whitespace-nowrap">
-                        {row.energyKwh}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-[13px] text-light-primary tabular-nums whitespace-nowrap">
-                        {row.yieldPct}
+                      <td className="px-4 py-2.5 font-label text-xs text-navy whitespace-nowrap">
+                        {row.validationStatus}
                       </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      </>
+      ) : null}
     </AppShell>
   );
 }

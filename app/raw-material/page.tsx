@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Scale,
   FlaskConical,
@@ -15,7 +15,6 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { useScalecarb } from '@/components/ScalecarbProvider';
 import {
-  evaluateRawMaterialRules,
   RawMaterialGrade,
   RawMaterialSample,
 } from '@/lib/scalecarb-data';
@@ -58,57 +57,7 @@ function getGradeLabel(grade: RawMaterialGrade) {
 }
 
 export default function RawMaterialIntelligencePage() {
-  const { addRawMaterialEvaluation } = useScalecarb();
-
-  const [history, setHistory] = useState<RawMaterialSample[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [historyError, setHistoryError] = useState('');
-
-  const apiBaseUrl = (
-    process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
-  ).replace(/\/$/, "");
-
-  const loadHistory = async () => {
-    setHistoryLoading(true);
-    setHistoryError('');
-
-    try {
-      const response = await fetch(`${apiBaseUrl}/raw-material/history?limit=100`);
-
-      if (!response.ok) {
-        let detail = `Gagal mengambil riwayat (${response.status})`;
-        try {
-          const body = await response.json();
-          if (body?.detail) detail = String(body.detail);
-        } catch {
-          // Keep HTTP status message.
-        }
-        throw new Error(detail);
-      }
-
-      const body = await response.json();
-      const rows = Array.isArray(body?.items) ? body.items : [];
-
-      // Backend menyimpan hasil assessment lengkap di kolom JSONB assessment_result.
-      const mapped = rows
-        .map((row: any) => row?.assessment_result)
-        .filter((item: any) => item && item.id && item.grade) as RawMaterialSample[];
-
-      setHistory(mapped);
-    } catch (error) {
-      setHistoryError(
-        error instanceof Error ? error.message : 'Gagal mengambil riwayat dari database.'
-      );
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadHistory();
-    // Load once when page opens; API base URL is fixed from environment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { rawMaterials, addRawMaterialEvaluation } = useScalecarb();
 
   const [batchId, setBatchId] = useState('RM-2026-049');
   const [massKg, setMassKg] = useState('25.0');
@@ -119,17 +68,7 @@ export default function RawMaterialIntelligencePage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const [assessment, setAssessment] = useState<RawMaterialSample>(() =>
-    evaluateRawMaterialRules({
-      id: 'RM-2026-049',
-      source: GENERIC_SOURCE,
-      massKg: 25.0,
-      moisturePct: 8.4,
-      mineralPct: 38.2,
-      ashPct: 29.5,
-      organicPct: 53.4,
-    })
-  );
+  const [assessment, setAssessment] = useState<RawMaterialSample | null>(null);
 
   const validateInput = () => {
     const values = {
@@ -209,19 +148,18 @@ export default function RawMaterialIntelligencePage() {
       organicPct: Number(organicPct),
     };
 
+    const apiBaseUrl = process.env.NEXT_PUBLIC_SISIQ_API_URL || 'http://127.0.0.1:8000';
+
     setIsLoading(true);
 
     try {
-      const response = await fetch(
-        `${apiBaseUrl.replace(/\/$/, "")}/raw-material/assess`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
+      const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/raw-material/assess`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
-      );
+        body: JSON.stringify(payload),
+      });
 
       if (!response.ok) {
         let detail = `Request backend gagal (${response.status})`;
@@ -246,9 +184,6 @@ export default function RawMaterialIntelligencePage() {
       if (saveToHistory) {
         addRawMaterialEvaluation(evaluated);
       }
-
-      // Refresh the visible history from Supabase after a successful save.
-      await loadHistory();
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -282,8 +217,8 @@ export default function RawMaterialIntelligencePage() {
     setMineralPct(String(sample.mineralPct));
     setAshPct(String(sample.ashPct));
     setOrganicPct(String(sample.organicPct));
-
-    void runAnalysis(sample, false);
+    setAssessment(null);
+    setErrorMessage('');
   };
 
   const handleReset = () => {
@@ -293,6 +228,7 @@ export default function RawMaterialIntelligencePage() {
     setMineralPct('');
     setAshPct('');
     setOrganicPct('');
+    setAssessment(null);
     setErrorMessage('');
   };
 
@@ -311,19 +247,19 @@ export default function RawMaterialIntelligencePage() {
     {
       label: 'Komposisi Organik',
       description: 'Potensi sumber karbon',
-      value: assessment.organicPct,
+      value: assessment?.organicPct ?? 0,
       color: 'bg-light-primary',
     },
     {
       label: 'Kadar Abu',
       description: 'Indikator residu mineral',
-      value: assessment.ashPct,
+      value: assessment?.ashPct ?? 0,
       color: 'bg-navy',
     },
     {
       label: 'Kadar Air',
       description: 'Kandungan moisture',
-      value: assessment.moisturePct,
+      value: assessment?.moisturePct ?? 0,
       color: 'bg-light-tertiary',
     },
   ];
@@ -554,6 +490,7 @@ export default function RawMaterialIntelligencePage() {
         </section>
 
         <aside className="lg:col-span-5 flex flex-col gap-4">
+          {assessment ? (
           <article className="bg-light-surface rounded-md border border-light-outline-variant p-5 sm:p-6 flex flex-col gap-5 shadow-sm">
             <header className="flex items-center justify-between gap-3 border-b border-light-outline-variant pb-4">
               <div className="flex flex-col gap-1">
@@ -677,6 +614,17 @@ export default function RawMaterialIntelligencePage() {
               </p>
             </div>
           </article>
+          ) : (
+            <article className="bg-light-surface rounded-md border border-light-outline-variant p-6 flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-5 h-5 text-light-primary" />
+                <h2 className="font-headline text-lg font-semibold text-navy">Hasil Evaluasi Bahan Baku</h2>
+              </div>
+              <p className="font-body text-sm text-light-on-surface-variant leading-relaxed">
+                Belum ada hasil analisis. Isi parameter bahan baku, lalu klik <strong>Analisis Bahan Baku</strong>. Tombol Reset mengosongkan form dan hasil; Contoh Simulasi hanya mengisi form tanpa menjalankan evaluasi.
+              </p>
+            </article>
+          )}
         </aside>
       </div>
 
@@ -694,14 +642,6 @@ export default function RawMaterialIntelligencePage() {
             Catatan sampel yang telah dievaluasi prototype.
             Pilih baris untuk melihat kembali data sampel.
           </p>
-          <button
-            type="button"
-            onClick={() => void loadHistory()}
-            disabled={historyLoading}
-            className="self-start inline-flex items-center px-3 py-2 rounded-md border border-light-outline-variant text-sm font-semibold text-navy hover:bg-light-surface-container-low disabled:opacity-50"
-          >
-            {historyLoading ? 'Memuat...' : 'Refresh Riwayat'}
-          </button>
         </header>
 
         <div className="overflow-x-auto rounded-md border border-light-outline-variant">
@@ -730,28 +670,13 @@ export default function RawMaterialIntelligencePage() {
             </thead>
 
             <tbody className="divide-y divide-light-outline-variant bg-light-surface">
-              {historyLoading ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-light-on-surface-variant">
-                    Memuat riwayat dari Supabase...
-                  </td>
-                </tr>
-              ) : historyError ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-light-error">
-                    Gagal memuat riwayat: {historyError}
-                    <button type="button" onClick={() => void loadHistory()} className="ml-2 underline">
-                      Coba lagi
-                    </button>
-                  </td>
-                </tr>
-              ) : history.length > 0 ? (
-                history.map((row) => (
+              {rawMaterials.length > 0 ? (
+                rawMaterials.map((row) => (
                   <tr
                     key={row.id}
                     onClick={() => handleSelectRow(row)}
                     className={`hover:bg-light-surface-container-low transition-colors cursor-pointer ${
-                      row.id === assessment.id
+                      row.id === assessment?.id
                         ? 'bg-light-secondary-container/40'
                         : ''
                     }`}

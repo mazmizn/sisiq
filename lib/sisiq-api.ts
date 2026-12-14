@@ -35,6 +35,8 @@ export interface PredictionResponse {
   predictions: PredictionValues;
   data_status: string;
   scientific_validation: boolean;
+  saved: boolean;
+  database_id: string | null;
   warning: string;
 }
 
@@ -137,4 +139,179 @@ export async function optimizeMaterial(
   input: MaterialInput,
 ): Promise<OptimizationResponse> {
   return apiRequest<OptimizationResponse>("/optimize", input);
+}
+
+// ==========================================
+// HISTORY & MONITORING API (SUPABASE)
+// ==========================================
+
+export interface PredictionHistoryItem {
+  id: string;
+  created_at: string;
+  input_data: Partial<MaterialInput> & Record<string, unknown>;
+  predictions: PredictionValues & Record<string, number>;
+  model?: string;
+  data_status?: string;
+  scientific_validation?: boolean;
+}
+
+export interface PredictionHistoryResponse {
+  project: string;
+  count: number;
+  items: PredictionHistoryItem[];
+}
+
+export interface OptimizationHistoryItem {
+  id: string;
+  created_at: string;
+  input_data: Partial<MaterialInput> & Record<string, unknown>;
+  optimization_result: OptimizationResponse;
+  model?: string;
+  data_status?: string;
+  scientific_validation?: boolean;
+}
+
+export interface OptimizationHistoryResponse {
+  project: string;
+  module: string;
+  count: number;
+  items: OptimizationHistoryItem[];
+}
+
+export interface RawMaterialHistoryItem {
+  id: string;
+  created_at: string;
+  input_data: Record<string, unknown>;
+  assessment_result: {
+    overall_suitability_score?: number;
+    readiness_grade?: string;
+    suitability_label?: string;
+    [key: string]: unknown;
+  };
+  data_status?: string;
+  scientific_validation?: boolean;
+}
+
+export interface RawMaterialHistoryResponse {
+  project: string;
+  module: string;
+  count: number;
+  items: RawMaterialHistoryItem[];
+}
+
+async function apiGet<T>(endpoint: string): Promise<T> {
+  try {
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      let errorDetail = `HTTP ${response.status}`;
+      try {
+        const errorJson = await response.json();
+        errorDetail = errorJson?.detail || errorJson?.message || errorDetail;
+      } catch {
+        // Ignore JSON parse error on error response
+      }
+      throw new Error(errorDetail);
+    }
+
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(`Gagal mengambil data SISIQ AI: ${error.message}`);
+    }
+    throw new Error("Terjadi kesalahan saat mengambil data SISIQ AI.");
+  }
+}
+
+export async function getPredictionHistory(
+  limit = 50,
+): Promise<PredictionHistoryResponse> {
+  return apiGet<PredictionHistoryResponse>(`/prediction/history?limit=${limit}`);
+}
+
+export async function getOptimizationHistory(
+  limit = 50,
+): Promise<OptimizationHistoryResponse> {
+  return apiGet<OptimizationHistoryResponse>(
+    `/optimization/history?limit=${limit}`,
+  );
+}
+
+export async function getRawMaterialHistory(
+  limit = 50,
+): Promise<RawMaterialHistoryResponse> {
+  return apiGet<RawMaterialHistoryResponse>(
+    `/raw-material/history?limit=${limit}`,
+  );
+}
+
+// ==========================================
+// LAB VALIDATION RESULTS API (SUPABASE)
+// ==========================================
+
+export interface LabResultItem {
+  id?: string;
+  prediction_id: string;
+  lab_score: number;
+  provenance: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LabResultsResponse {
+  project: string;
+  count: number;
+  items: LabResultItem[];
+}
+
+export interface SaveLabResultResponse {
+  project: string;
+  saved: boolean;
+  item: LabResultItem;
+}
+
+export async function getLabResults(limit = 200): Promise<LabResultsResponse> {
+  return apiGet<LabResultsResponse>(`/lab-results?limit=${limit}`);
+}
+
+export async function saveLabResult(
+  predictionId: string,
+  labScore: number,
+): Promise<SaveLabResultResponse> {
+  try {
+    const response = await fetch(`${API_URL}/lab-results`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        prediction_id: predictionId,
+        lab_score: labScore,
+      }),
+    });
+
+    if (!response.ok) {
+      let errorDetail = `HTTP ${response.status}`;
+      try {
+        const errorJson = await response.json();
+        errorDetail = errorJson?.detail || errorJson?.message || errorDetail;
+      } catch {
+        // Ignore JSON parse error on error response
+      }
+      throw new Error(errorDetail);
+    }
+
+    return (await response.json()) as SaveLabResultResponse;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(`Gagal menyimpan hasil lab: ${error.message}`);
+    }
+    throw new Error("Terjadi kesalahan saat menyimpan hasil lab.");
+  }
 }
