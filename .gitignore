@@ -15,6 +15,10 @@ __pycache__/
 ml-engine/.pytest_cache/
 ml-engine/.ipynb_checkpoints/
 
+# Python virtual environments
+ml-engine/.venv*/
+.venv*/
+
 # Environment & secrets
 .env
 .env.*
@@ -29,7 +33,10 @@ Thumbs.db
 .vscode/
 
 # Generated ML outputs
-ml-engine/data/processed/
+ml-engine/data/processed/*
+!ml-engine/data/processed/feature_names.json
+!ml-engine/data/processed/target_names.json
+!ml-engine/data/processed/categorical_encoder.joblib
 
 # Python generated artifacts
 ml-engine/reports/__pycache__/
