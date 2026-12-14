@@ -23,11 +23,13 @@ export function AuthPage({
   nextPath = "/dashboard",
   initialNotice,
   showCallbackError = false,
+  callbackErrorMessage,
 }: {
   mode: AuthMode;
   nextPath?: string;
   initialNotice?: "passwordUpdated";
   showCallbackError?: boolean;
+  callbackErrorMessage?: string;
 }) {
   const { text } = useLanguage();
   const router = useRouter();
@@ -75,6 +77,13 @@ export function AuthPage({
       setError(text.passwordTooShort);
       return;
     }
+    if (
+      (mode === "register" || mode === "reset") &&
+      (!/[a-zA-Z]/.test(password) || !/\d/.test(password))
+    ) {
+      setError(text.passwordTooWeak);
+      return;
+    }
     if ((mode === "register" || mode === "reset") && password !== confirmation) {
       setError(text.passwordsMismatch);
       return;
@@ -88,7 +97,7 @@ export function AuthPage({
     try {
       const shouldRememberSession = mode === "login" ? rememberMe : true;
       setRememberMePreference(shouldRememberSession);
-      const supabase = createBrowserSupabaseClient(shouldRememberSession);
+      const supabase = createBrowserSupabaseClient();
       if (mode === "login") {
         const { error: authError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -154,7 +163,7 @@ export function AuthPage({
 
     setIsLoading(true);
     try {
-      setRememberMePreference(true);
+      setRememberMePreference(mode === "login" ? rememberMe : true);
       const { error: authError } = await createBrowserSupabaseClient().auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -175,7 +184,7 @@ export function AuthPage({
   }
 
   const passwordInputId = mode === "reset" ? "new-password" : "password";
-  const showGoogle = mode === "register";
+  const showGoogle = mode === "login" || mode === "register";
   const submitLabel = {
     login: text.submitLogin,
     register: text.submitRegister,
@@ -240,7 +249,7 @@ export function AuthPage({
               transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
               className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-5 text-red-800"
             >
-              {text.callbackError}
+              {callbackErrorMessage || text.callbackError}
             </motion.p>
           )}
           {notice && (
@@ -319,6 +328,11 @@ export function AuthPage({
                     {passwordVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                {(mode === "register" || mode === "reset") && (
+                  <p className="mt-1 text-[9px] leading-4 text-sisiq-slate-500">
+                    {text.passwordRequirements}
+                  </p>
+                )}
               </div>
             )}
 

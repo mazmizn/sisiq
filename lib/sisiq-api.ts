@@ -1,3 +1,5 @@
+import { getSupabaseAccessToken } from "@/lib/supabase/client";
+
 const API_URL =
   process.env.NEXT_PUBLIC_SISIQ_API_URL || "http://127.0.0.1:8000";
 
@@ -90,10 +92,12 @@ async function apiRequest<T>(
   input: MaterialInput,
 ): Promise<T> {
   try {
+    const accessToken = await getSupabaseAccessToken();
     const response = await fetch(`${API_URL}${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify(input),
     });
@@ -201,10 +205,12 @@ export interface RawMaterialHistoryResponse {
 
 async function apiGet<T>(endpoint: string): Promise<T> {
   try {
+    const accessToken = await getSupabaseAccessToken();
     const response = await fetch(`${API_URL}${endpoint}`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
       },
       cache: "no-store",
     });
@@ -285,10 +291,12 @@ export async function saveLabResult(
   labScore: number,
 ): Promise<SaveLabResultResponse> {
   try {
+    const accessToken = await getSupabaseAccessToken();
     const response = await fetch(`${API_URL}/lab-results`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({
         prediction_id: predictionId,

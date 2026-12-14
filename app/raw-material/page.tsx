@@ -14,6 +14,7 @@ import {
 
 import { AppShell } from '@/components/AppShell';
 import { useScalecarb } from '@/components/ScalecarbProvider';
+import { getSupabaseAccessToken } from '@/lib/supabase/client';
 import {
   RawMaterialGrade,
   RawMaterialSample,
@@ -153,10 +154,12 @@ export default function RawMaterialIntelligencePage() {
     setIsLoading(true);
 
     try {
+      const accessToken = await getSupabaseAccessToken();
       const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}/raw-material/assess`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify(payload),
       });

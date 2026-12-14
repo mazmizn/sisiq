@@ -9,10 +9,11 @@ import pandas as pd
 from dotenv import load_dotenv
 from supabase import create_client
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from src.auth import require_authenticated_user
 from src.optimize_graphitization import optimize_material
 
 from src.raw_material_assessment import (
@@ -22,11 +23,6 @@ from src.raw_material_assessment import (
 
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(env_path)
-
-print("ENV PATH:", env_path)
-print("ENV FILE EXISTS:", env_path.exists())
-print("SUPABASE URL LOADED:", bool(os.getenv("SUPABASE_URL")))
-print("SUPABASE KEY LOADED:", bool(os.getenv("SUPABASE_KEY")))
 
 # Load environment variables from ml-engine/.env
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -290,7 +286,10 @@ def prepare_input(data: MaterialInput):
 
 
 @app.post("/predict")
-def predict(data: MaterialInput):
+def predict(
+    data: MaterialInput,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         input_encoded = prepare_input(data)
 
@@ -305,6 +304,7 @@ def predict(data: MaterialInput):
         supabase = get_supabase_client()
 
         record = {
+            "user_id": user_id,
             "input_data": data.model_dump(),
             "predictions": prediction_results,
             "model": "Hybrid Final Model",
@@ -336,6 +336,8 @@ def predict(data: MaterialInput):
             ),
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -344,7 +346,10 @@ def predict(data: MaterialInput):
 
 
 @app.get("/prediction/history")
-def get_prediction_history(limit: int = 50):
+def get_prediction_history(
+    limit: int = 50,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         if limit < 1 or limit > 200:
             raise HTTPException(
@@ -357,6 +362,7 @@ def get_prediction_history(limit: int = 50):
         response = (
             supabase.table("prediction_history")
             .select("*")
+            .eq("user_id", user_id)
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
@@ -382,7 +388,10 @@ def get_prediction_history(limit: int = 50):
 # ---------------------------------------------------------
 
 @app.post("/optimize")
-def optimize_material_endpoint(data: MaterialInput):
+def optimize_material_endpoint(
+    data: MaterialInput,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         input_data = data.model_dump()
         result = optimize_material(input_data)
@@ -390,6 +399,7 @@ def optimize_material_endpoint(data: MaterialInput):
         # Simpan seluruh response optimizer sebagai JSONB agar top/Pareto
         # candidates dan audit metadata tetap bisa ditampilkan di dashboard.
         record = {
+            "user_id": user_id,
             "input_data": input_data,
             "optimization_result": result,
             "model": result.get("model", "Hybrid Final Model"),
@@ -412,6 +422,8 @@ def optimize_material_endpoint(data: MaterialInput):
         response_data["database_id"] = saved_record.get("id")
         return response_data
 
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
@@ -422,7 +434,10 @@ def optimize_material_endpoint(data: MaterialInput):
 
 
 @app.get("/optimization/history")
-def get_optimization_history(limit: int = 50):
+def get_optimization_history(
+    limit: int = 50,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         if limit < 1 or limit > 200:
             raise HTTPException(
@@ -434,6 +449,7 @@ def get_optimization_history(limit: int = 50):
         response = (
             supabase.table("optimization_history")
             .select("*")
+            .eq("user_id", user_id)
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
@@ -465,21 +481,26 @@ def get_supabase_client():
     supabase_key = os.getenv("SUPABASE_KEY")
 
     if not supabase_url or not supabase_key:
-        raise RuntimeError(
-            "SUPABASE_URL dan SUPABASE_KEY harus diatur di ml-engine/.env"
+        raise HTTPException(
+            status_code=503,
+            detail="SISIQ data storage is not configured on the backend.",
         )
 
     return create_client(supabase_url, supabase_key)
 
 
 @app.post("/raw-material/assess")
-def assess_raw_material(data: RawMaterialInput):
+def assess_raw_material(
+    data: RawMaterialInput,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         # Keep the existing prototype rule-based assessment unchanged.
         result = evaluate_raw_material(data)
 
         supabase = get_supabase_client()
         record = {
+            "user_id": user_id,
             "batch_id": result["id"],
             "mass_kg": result["massKg"],
             "moisture_pct": result["moisturePct"],
@@ -518,7 +539,10 @@ def assess_raw_material(data: RawMaterialInput):
 
 
 @app.get("/raw-material/history")
-def get_raw_material_history(limit: int = 50):
+def get_raw_material_history(
+    limit: int = 50,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         if limit < 1 or limit > 200:
             raise HTTPException(
@@ -530,6 +554,7 @@ def get_raw_material_history(limit: int = 50):
         response = (
             supabase.table("raw_material_assessments")
             .select("*")
+            .eq("user_id", user_id)
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
@@ -562,10 +587,28 @@ class LabResultInput(BaseModel):
 
 
 @app.post("/lab-results")
-def save_lab_result(data: LabResultInput):
+def save_lab_result(
+    data: LabResultInput,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         supabase = get_supabase_client()
+        prediction = (
+            supabase.table("prediction_history")
+            .select("id")
+            .eq("id", data.prediction_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        if not prediction.data:
+            raise HTTPException(
+                status_code=404,
+                detail="Prediction was not found for the authenticated user.",
+            )
+
         record = {
+            "user_id": user_id,
             "prediction_id": data.prediction_id,
             "lab_score": round(float(data.lab_score), 1),
             "provenance": "manual_lab_entry",
@@ -591,7 +634,10 @@ def save_lab_result(data: LabResultInput):
 
 
 @app.get("/lab-results")
-def get_lab_results(limit: int = 200):
+def get_lab_results(
+    limit: int = 200,
+    user_id: str = Depends(require_authenticated_user),
+):
     try:
         if limit < 1 or limit > 500:
             raise HTTPException(
@@ -602,6 +648,7 @@ def get_lab_results(limit: int = 200):
         response = (
             supabase.table("lab_results")
             .select("*")
+            .eq("user_id", user_id)
             .order("updated_at", desc=True)
             .limit(limit)
             .execute()

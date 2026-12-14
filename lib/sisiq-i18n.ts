@@ -169,6 +169,8 @@ export const copy = {
     callbackError: "Tautan autentikasi tidak valid atau sudah kedaluwarsa. Silakan coba lagi.",
     passwordsMismatch: "Konfirmasi kata sandi tidak cocok.",
     passwordTooShort: "Kata sandi harus memiliki minimal 8 karakter.",
+    passwordTooWeak: "Kata sandi harus berisi setidaknya satu huruf dan satu angka.",
+    passwordRequirements: "Minimal 8 karakter, dengan setidaknya satu huruf dan satu angka.",
     requiredFields: "Lengkapi semua kolom yang wajib diisi.",
     authNotConfigured:
       "Autentikasi belum dikonfigurasi. Tambahkan NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY pada environment.",
@@ -348,6 +350,8 @@ export const copy = {
     callbackError: "The authentication link is invalid or expired. Please try again.",
     passwordsMismatch: "The password confirmation does not match.",
     passwordTooShort: "Password must be at least 8 characters.",
+    passwordTooWeak: "Password must contain at least one letter and one number.",
+    passwordRequirements: "At least 8 characters, including one letter and one number.",
     requiredFields: "Complete all required fields.",
     authNotConfigured:
       "Authentication is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to the environment.",
