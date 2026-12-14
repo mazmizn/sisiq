@@ -6,7 +6,7 @@ numpy==2.2.6
 pandas==2.3.2
 pydantic==2.14.4
 python-dotenv==1.2.4
-scikit-learn==1.7.2
+scikit-learn==1.10.0
 supabase==2.34.1
 supabase-auth==2.34.1
 uvicorn==0.56.0
